@@ -28,11 +28,14 @@ const inputApiKey = document.getElementById("api-key");
 const inputSheetUrl = document.getElementById("sheet-url");
 const inputRoomId = document.getElementById("input-room-id");
 const btnConnect = document.getElementById("btn-connect");
+const uiSetupMessage = document.getElementById("setup-message");
 
 const uiConnectionStatus = document.getElementById("connection-status");
 const uiStatusDot = document.querySelector(".status-dot");
 const uiStatusText = document.querySelector(".status-text");
 const uiLastUpdate = document.getElementById("ui-last-update");
+const uiPageTitle = document.getElementById("page-title");
+const btnSidebar = document.getElementById("btn-sidebar");
 const uiDriverPluginWarning = document.getElementById("ui-driver-plugin-warning");
 
 // Data UI Elements
@@ -40,6 +43,8 @@ const uiDriverName = document.getElementById("ui-driver-name");
 const uiCarId = document.getElementById("ui-car-id");
 const uiFuelLiters = document.getElementById("ui-fuel-liters");
 const uiFuelBar = document.getElementById("ui-fuel-bar");
+const uiFuelLevel = document.getElementById("ui-fuel-level");
+const uiFuelLevelText = document.getElementById("ui-fuel-level-text");
 const uiFuelPerLap = document.getElementById("ui-fuel-per-lap");
 const uiFuelLapsRemain = document.getElementById("ui-fuel-laps-remain");
 const uiFuelPitLap = document.getElementById("ui-fuel-pit-lap");
@@ -89,7 +94,8 @@ const cardStrategyGrid = document.getElementById("card-strategy-grid");
 const uiStrategyTbody = document.getElementById("ui-strategy-tbody");
 const uiStrategyStatus = document.getElementById("ui-strategy-status");
 let googleSheetStints = [];
-let currentTelemetryLap = 0;
+let strategyEmptyText = "";
+let currentTelemetryLap = null;   // completed laps; null while unknown
 
 // Tab & Timing Elements
 const tabBtnStrategy = document.getElementById("tab-btn-strategy");
@@ -101,6 +107,8 @@ const viewTiming = document.getElementById("view-timing");
 const uiTimingTbody = document.getElementById("ui-timing-tbody");
 const uiTimingGapHeader = document.getElementById("ui-timing-gap-header");
 const uiTimingIntHeader = document.getElementById("ui-timing-int-header");
+const uiTimingUpdateLabel = document.querySelector(".timing-update-label");
+const TIMING_UPDATE_TEXT = uiTimingUpdateLabel?.textContent ?? "";
 const uiClassFilterWrap = document.getElementById("ui-class-filter-wrap");
 const uiClassOnlyToggle = document.getElementById("ui-class-only-toggle");
 
@@ -127,6 +135,12 @@ const gapHistory = new Map();
 const GAP_HISTORY_WINDOW_S = 120;
 const GAP_TREND_THRESHOLD_S = 0.5; // change smaller than this = neutral
 
+// All colours stand in the first block of css/style.css. Canvas drawing cannot use the names, so it asks here.
+const themeStyles = getComputedStyle(document.documentElement);
+function themeColor(name) {
+    return themeStyles.getPropertyValue(name).trim();
+}
+
 // App State
 let app = null;
 let db = null;
@@ -141,12 +155,33 @@ let lastFuelSampleKey = "";
 let lastLapBoundaryState = null; // { liters, completedLaps } at last lap crossing
 let stintStartLap = 0;          // absolute lap number at which current stint started
 let lastFuelPayloadTimestampMs = 0; // wall-clock ms of the most recent payload.fuel received
+let lastFuelUpdateReceivedAt = 0; // browser receipt time of the latest /fuel update
+let hasReceivedFuelSnapshot = false;
 let lastKnownAvgLapSeconds = 0;   // best available avg lap time for stint-time calculation
 const FUEL_NO_DATA_TIMEOUT_MS = 60_000; // 1 min before showing "no fuel data" notice
+const DRIVER_FUEL_UPDATE_TIMEOUT_MS = 60_000;
+// Freshness per room node, measured with this browser's clock when an update arrives.
+// The sender timestamp is only used for the first value after connecting (Firebase
+// replays the last stored value, which can be hours old).
+const NODE_FRESH_WINDOW_MS = { fuel: 30_000, timing: 30_000, leaderboard: 75_000, playerStint: 600_000 };
+const nodeReceivedAt = { fuel: 0, timing: 0, leaderboard: 0, playerStint: 0 };
+const nodeSeenOnce = { fuel: false, timing: false, leaderboard: false, playerStint: false };
+// Spectators PATCH only session fields into /timing, so the car fields of a driver
+// who got out stay there under a fresh timestamp. Track when they last moved.
+const CAR_TIMING_FIELDS = ["driverName", "position", "completedLaps", "lapsRemaining", "trackPositionPercent",
+    "lastLapTime", "currentLapTime", "bestLapTime", "pitRepairLeft", "pitOptRepairLeft"];
+let lastDriverSentUtc = null;     // in-car publish stamp; absent from older plugins
+let lastCarSignature = null;
+let carFieldsChangedAt = 0;       // browser receipt time of the latest in-car change
+const FUEL_AGING_MS = 7_000;
+const FUEL_MAX_AGE_MS = 15_000;
 const LAP_TIME_PLACEHOLDER = "--:--.--";
+const UNKNOWN_DRIVER = "Unknown driver";   // a stint nobody was seen driving
 let lastLeaderboardRows = null;   // cached for toggle re-render
 let lastIsDeltaMode = false;
 let lastOwnTeamName = "";
+let connectedRoom = "";
+let finishedSessionKey = "";      // session in which this page saw the race clock run out
 // Stint history for pace heatmap
 const stintHistory = [];
 let prevStintStartLap = -1;
@@ -157,6 +192,12 @@ let lastKnownStintDriver = "";
 let lastStintLapCountForLog = 0;
 let lastStintAvgSecsForLog = 0;
 let lastStintBestSecsForLog = 0;
+// Finished stints written by the plugin (rooms/{room}/stints); survives reloads
+let dbStints = [];
+// Live check: "Live" has to end by itself when nothing arrives any more
+const RECENT_DATA_MS = 30_000;          // data older than this is not recent (see isRecentData)
+const LIVE_CHECK_INTERVAL_MS = 5_000;
+let liveCheckTimer = null;
 // Repair countdown timer
 let _repairEndTime = 0;
 let _repairTimerInterval = null;
@@ -171,6 +212,8 @@ const pDbUrl = urlParams.get('dbUrl') || DEFAULT_DB_URL;
 const pApiKey = urlParams.get('apiKey') || DEFAULT_API_KEY;
 const pRoom = urlParams.get('room');
 const pSheet = urlParams.get('sheet');
+const SHEET_REFRESH_MS = 120000;
+const SHEET_TIMEOUT_MS = 30000; // below the refresh, so an old answer never comes after a newer one
 
 function init() {
     if (pDbUrl) inputDbUrl.value = pDbUrl;
@@ -181,18 +224,31 @@ function init() {
     // Load CSV if provided
     if (pSheet) {
         fetchStrategyCSV(pSheet);
+        setInterval(() => fetchStrategyCSV(pSheet), SHEET_REFRESH_MS);
     }
 
     if (pDbUrl && pApiKey && pRoom) {
-        overlay.classList.add("hidden");
         connectToFirebase(pDbUrl, pApiKey, pRoom);
     } else {
         // Show overlay if credentials are missing
-        overlay.classList.remove("hidden");
+        showSetup();
     }
 
     // Poll every 5 s to detect stale / absent fuel data
     setInterval(checkFuelDataFreshness, 5000);
+}
+
+/** The form lies over the page, so nothing below it can be reached with the keyboard. */
+function showSetup(message = "") {
+    overlay.classList.remove("hidden");
+    [...overlay.parentElement.children, document.querySelector(".sidebar")].forEach(part => { part.inert = part !== overlay; });
+    showSetupMessage(message);
+    inputRoomId.focus();
+}
+
+function showSetupMessage(message) {
+    uiSetupMessage.textContent = message;
+    inputRoomId.setAttribute("aria-invalid", String(message !== "" && !inputRoomId.value.trim()));
 }
 
 // Connect Button Event
@@ -203,7 +259,8 @@ btnConnect.addEventListener("click", () => {
     const sheet = inputSheetUrl.value.trim();
 
     if (!room) {
-        alert("Please provide the Room ID.");
+        showSetupMessage("Please enter the room ID.");
+        inputRoomId.focus();
         return;
     }
 
@@ -228,6 +285,14 @@ function switchTab(active) {
     tabBtnStrategy.classList.toggle("active", active === "strategy");
     tabBtnPlan.classList.toggle("active", active === "plan");
     tabBtnTiming.classList.toggle("active", active === "timing");
+    [[tabBtnStrategy, "strategy"], [tabBtnPlan, "plan"], [tabBtnTiming, "timing"]].forEach(([button, name]) => {
+        if (name === active) {
+            button.setAttribute("aria-current", "page");
+            uiPageTitle.textContent = button.title;
+        } else {
+            button.removeAttribute("aria-current");
+        }
+    });
     viewStrategy.style.display = active === "strategy" ? "block" : "none";
     viewPlan.style.display     = active === "plan"     ? "block" : "none";
     viewTiming.style.display   = active === "timing"   ? "block" : "none";
@@ -236,6 +301,18 @@ function switchTab(active) {
 tabBtnStrategy.addEventListener("click", () => switchTab("strategy"));
 tabBtnPlan.addEventListener("click",     () => switchTab("plan"));
 tabBtnTiming.addEventListener("click",   () => switchTab("timing"));
+
+// Sidebar with names or with icons only. Private windows may refuse the storage; then the choice counts until the page closes.
+function showSidebarNames(names) {
+    document.body.classList.toggle("sidebar-collapsed", !names);
+    btnSidebar.setAttribute("aria-expanded", String(names));
+}
+try { showSidebarNames(localStorage.getItem("sidebarCollapsed") !== "1"); } catch { /* names stay */ }
+btnSidebar.addEventListener("click", () => {
+    const names = document.body.classList.contains("sidebar-collapsed");
+    showSidebarNames(names);
+    try { localStorage.setItem("sidebarCollapsed", names ? "0" : "1"); } catch { /* not kept */ }
+});
 
 // Re-render timing table when toggle changes
 if (uiClassOnlyToggle) {
@@ -246,8 +323,30 @@ if (uiClassOnlyToggle) {
     });
 }
 
+/** Asks every few seconds whether data still arrives. There is never more than one timer. */
+function startLiveCheck(check) {
+    stopLiveCheck();
+    liveCheckTimer = setInterval(check, LIVE_CHECK_INTERVAL_MS);
+}
+
+function stopLiveCheck() {
+    if (liveCheckTimer !== null) clearInterval(liveCheckTimer);
+    liveCheckTimer = null;
+}
+
+/** Old values stay readable, but lose their colours; the table says when the last ones came. */
+function markDataOld(isOld) {
+    document.body.classList.toggle("data-old", isOld);
+    if (uiTimingUpdateLabel) {
+        uiTimingUpdateLabel.textContent = isOld ? uiLastUpdate.textContent : TIMING_UPDATE_TEXT;
+    }
+}
+
 function connectToFirebase(dbUrl, apiKey, room) {
+    stopLiveCheck();
+    markDataOld(false);
     uiStatusText.textContent = "Connecting...";
+    connectedRoom = room;
     if (uiConnectionStatus) {
         uiConnectionStatus.title = room;
     }
@@ -261,29 +360,80 @@ function connectToFirebase(dbUrl, apiKey, room) {
 
     let lastSuccessfulDataTime = null;  // Track last time we received meaningful data
     const DATA_TIMEOUT_MS = 10000;       // Show "Waiting" if no data for 10 seconds
+    let hasShownData = false;            // Only shown values can become old
+
+    // No longer live: say why, and leave the last values on the page, marked as old.
+    const endLive = (text, dotClass) => {
+        stopLiveCheck();
+        uiStatusText.textContent = text;
+        uiStatusDot.className = dotClass;
+        markDataOld(hasShownData);
+    };
+
+    const checkStillLive = () => {
+        if (Date.now() - lastSuccessfulDataTime < RECENT_DATA_MS) return;
+        endLive("Waiting for data...", "status-dot disconnected");
+    };
 
     try {
         app = initializeApp(firebaseConfig);
         db = getDatabase(app);
         roomRef = ref(db, `rooms/${room}`);
+        const fuelRef = ref(db, `rooms/${room}/fuel`);
+
+        // Fuel is the active driver's authoritative heartbeat. Track when this browser
+        // actually receives a /fuel update instead of trusting the payload timestamp,
+        // which can be stale or affected by the driver's system clock.
+        onValue(fuelRef, (snapshot) => {
+            hasReceivedFuelSnapshot = true;
+            if (hasFuelData(snapshot.val())) {
+                lastFuelUpdateReceivedAt = Date.now();
+            }
+        });
+
+        ["fuel", "timing", "leaderboard", "playerStint"].forEach((node) => {
+            onValue(ref(db, `rooms/${room}/${node}`), (snapshot) => {
+                const value = snapshot.val();
+                if (!value || (node === "fuel" && !hasFuelData(value))) return;
+                if (node === "timing") trackCarFields(value);
+                const isFirst = !nodeSeenOnce[node];
+                nodeSeenOnce[node] = true;
+                // First value after connecting: trust it only if the sender stamped it recently.
+                if (!isFirst || isRecentData(value.timestamp)) {
+                    nodeReceivedAt[node] = Date.now();
+                }
+            });
+        });
+
+        onValue(ref(db, `rooms/${room}/stints`), (snapshot) => {
+            const value = snapshot.val();
+            dbStints = value && typeof value === "object"
+                ? Object.values(value)
+                    .filter(s => s && Number.isFinite(Number(s.stintStartLap)))
+                    .sort((a, b) => Number(a.stintStartLap) - Number(b.stintStartLap))
+                : [];
+            renderStintHeatmap();
+            renderDriverRotationLog();
+        });
 
         // Listen for Realtime Updates
         onValue(roomRef, (snapshot) => {
             const data = snapshot.val();
-            console.log("Firebase Data Received:", data);
-            
             if (data) {
                 try {
                     // Check if we have recent fuel data (the most important metric)
-                    const hasFuel = data.fuel && isRecentData(data.fuel.timestamp);
-                    const hasRecentData = hasFuel || 
-                                         (data.timing && isRecentData(data.timing.timestamp)) ||
-                                         (data.leaderboard && isRecentData(data.leaderboard.timestamp)) ||
-                                         (data.playerStint && isRecentData(data.playerStint.timestamp));
+                    const hasFuel = hasFuelData(data.fuel) && isNodeFresh("fuel", data.fuel);
+                    const hasRecentData = hasFuel ||
+                                         (data.timing && isNodeFresh("timing", data.timing)) ||
+                                         (data.leaderboard && isNodeFresh("leaderboard", data.leaderboard)) ||
+                                         (data.playerStint && isNodeFresh("playerStint", data.playerStint));
                     
                     if (hasRecentData) {
+                        hasShownData = true;
                         updateDashboard(data);
                         lastSuccessfulDataTime = Date.now();
+                        markDataOld(false);
+                        if (liveCheckTimer === null) startLiveCheck(checkStillLive);
 
                         // Visual connection status
                         uiStatusDot.className = "status-dot connected";
@@ -300,38 +450,35 @@ function connectToFirebase(dbUrl, apiKey, room) {
                         uiLastUpdate.textContent = `Last sync: ${new Date().toLocaleTimeString()}`;
                     } else if (lastSuccessfulDataTime && Date.now() - lastSuccessfulDataTime < DATA_TIMEOUT_MS) {
                         // Data exists but is stale - keep showing as connected for a grace period
-                        uiStatusDot.className = "status-dot connected";
+                        uiStatusDot.className = "status-dot connected stale";
                         uiStatusText.textContent = `Live: ${formatRoomLabel(room)} (updating...)`;
                     } else {
                         // No recent data
-                        uiStatusText.textContent = "Waiting for data...";
-                        uiStatusDot.className = "status-dot disconnected";
+                        endLive("Waiting for data...", "status-dot disconnected");
                     }
                 } catch (err) {
                     console.error("Dashboard Update Error:", err);
-                    uiStatusText.textContent = "Data Error (Check Console)";
-                    uiStatusDot.className = "status-dot disconnected";
+                    endLive("Data error (check console)", "status-dot disconnected failed");
                 }
             } else {
                 // No data at all
-                uiStatusText.textContent = "Waiting for data...";
-                uiStatusDot.className = "status-dot disconnected";
+                endLive("Waiting for data...", "status-dot disconnected");
                 lastSuccessfulDataTime = null;
             }
         }, (error) => {
             console.error("Firebase Read Error:", error);
-            uiStatusText.textContent = "Connection Error";
-            uiStatusDot.className = "status-dot disconnected";
+            endLive("Connection error", "status-dot disconnected failed");
         });
     } catch (e) {
         console.error("Firebase Init Error:", e);
-        alert("Found invalid configuration parameters. Please verify your DB URL and API key.");
-        overlay.classList.remove("hidden");
+        endLive("Connection error", "status-dot disconnected failed");
+        showSetup("These connection details do not work. Please check the database URL and the API key.");
     }
 }
 
 /**
- * Check if a timestamp is recent (within 30 seconds).
+ * Check if a sender timestamp is recent (within 30 seconds). The sender's clock
+ * may run ahead of this browser's, so a moderately negative age is accepted.
  * Handles ISO strings and various date formats.
  */
 function isRecentData(timestamp) {
@@ -341,12 +488,127 @@ function isRecentData(timestamp) {
         if (!Number.isFinite(timestampMs)) return false;
         
         const ageMs = Date.now() - timestampMs;
-        const RECENT_THRESHOLD_MS = 30000; // 30 seconds
-        
-        return ageMs >= 0 && ageMs < RECENT_THRESHOLD_MS;
+        const CLOCK_SKEW_TOLERANCE_MS = 300000;
+
+        return ageMs > -CLOCK_SKEW_TOLERANCE_MS && ageMs < RECENT_DATA_MS;
     } catch {
         return false;
     }
+}
+
+/**
+ * True when this browser received the node recently. Falls back to the sender
+ * timestamp only until the per-node listener has delivered its first value.
+ */
+function isNodeFresh(node, value) {
+    const windowMs = NODE_FRESH_WINDOW_MS[node] ?? 30_000;
+    if (nodeReceivedAt[node] > 0) return Date.now() - nodeReceivedAt[node] < windowMs;
+    if (nodeSeenOnce[node]) return false;
+    return isRecentData(value?.timestamp);
+}
+
+function trackCarFields(timing) {
+    const stamp = timing.driverSentUtc || null;
+    const signature = JSON.stringify([timing.driverName, timing.completedLaps, timing.trackPositionPercent,
+        timing.currentLapTime, timing.lastLapTime]);
+    const changed = stamp
+        ? (lastDriverSentUtc === null && lastCarSignature === null
+            ? isRecentData(stamp)          // first value may be a replay of old data
+            : stamp !== lastDriverSentUtc)
+        : lastCarSignature !== null && signature !== lastCarSignature;
+    if (changed) carFieldsChangedAt = Date.now();
+    lastDriverSentUtc = stamp;
+    lastCarSignature = signature;
+}
+
+/** Older plugins send no stamp; the driver's fuel heartbeat then also proves presence. */
+function areCarFieldsLive(payload) {
+    if (carFieldsChangedAt > 0 && Date.now() - carFieldsChangedAt < NODE_FRESH_WINDOW_MS.timing) return true;
+    return !payload.timing.driverSentUtc && hasFuelData(payload.fuel) && isNodeFresh("fuel", payload.fuel);
+}
+
+/** Finite number or null (never turns a missing value into 0). */
+function toFiniteNumber(value) {
+    if (value === null || value === undefined || value === "") return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+}
+
+/** A fuel node without tank capacity carries no measurement. */
+function hasFuelData(fuel) {
+    if (!fuel) return false;
+    const maxLiters = toFiniteNumber(fuel.maxLiters);
+    return maxLiters === null || maxLiters > 0;
+}
+
+function isInPit(row) {
+    return row?.pit === true || row?.pit === 1;
+}
+
+/**
+ * Completed laps from the driver's publisher, else from its stint data when that
+ * agrees with the leaderboard. Null when unknown.
+ */
+function resolveCompletedLaps(timing, playerStint, ownRow) {
+    const reported = toFiniteNumber(timing?.completedLaps);
+    if (reported !== null && reported >= 0) return reported;
+
+    const stintStart = toFiniteNumber(playerStint?.stintStartLap);
+    const stintLaps = toFiniteNumber(playerStint?.currentStintLaps);
+    if (stintStart === null || stintStart < 0 || stintLaps === null || stintLaps < 0) return null;
+    const ownStintLaps = toFiniteNumber(ownRow?.st);
+    // The leaderboard is published only every 30 s, so it may be a lap apart.
+    return ownStintLaps === null || Math.abs(ownStintLaps - stintLaps) <= 1 ? stintStart + stintLaps : null;
+}
+
+/**
+ * Race seconds remaining. After the clock runs out iRacing counts down again
+ * (post-race), which must read as zero.
+ */
+function raceTimeLeftSeconds(timing) {
+    const timeLeft = parseDurationSeconds(timing?.sessionTime);
+    const flags = parseInt(timing?.sessionFlagsBits || 0);
+    if (!(flags & (IRFLAG_WHITE | IRFLAG_CHECKERED))) return timeLeft;
+    if (flags & IRFLAG_CHECKERED) return 0;
+
+    // White alone also covers the last lap before zero, so remember that zero was reached.
+    const storageKey = `scheitelpunkt:finished:${connectedRoom}`;
+    const sessionKey = `${timing.sessionTypeName}|${timing.sessionTimeTotal}`;
+    if (timeLeft !== null && timeLeft <= 0) {
+        finishedSessionKey = sessionKey;
+        try { localStorage.setItem(storageKey, sessionKey); } catch { /* storage blocked */ }
+        return 0;
+    }
+    let storedKey = null;
+    try { storedKey = localStorage.getItem(storageKey); } catch { /* storage blocked */ }
+    return finishedSessionKey === sessionKey || storedKey === sessionKey ? 0 : timeLeft;
+}
+
+/** Usable tank in liters: max liters × optional fuel cap (maxFuelPercent, 0–1). */
+function usableTankLiters(fuel) {
+    const maxLiters = toPositiveNumber(fuel?.maxLiters);
+    if (!maxLiters) return 0;
+    const pct = toFiniteNumber(fuel?.maxFuelPercent);
+    return pct !== null && pct > 0 && pct <= 1 ? maxLiters * pct : maxLiters;
+}
+
+function updateFuelSourceChip() {
+    const chip = document.getElementById("ui-fuel-source-chip");
+    if (!chip) return;
+    if (!nodeReceivedAt.fuel) { chip.style.display = "none"; return; }
+    const ageMs = Date.now() - nodeReceivedAt.fuel;
+    const ageS = Math.max(0, Math.round(ageMs / 1000));
+    chip.className = "fuel-source-chip" + (ageMs <= FUEL_AGING_MS ? " fresh" : ageMs <= FUEL_MAX_AGE_MS ? " aging" : "");
+    chip.textContent = ageMs <= FUEL_MAX_AGE_MS ? `Team Cloud · ${ageS} s` : "Team Cloud · no live data";
+    chip.title = "Fuel shared by the driver's plugin; age is the time since this page received it.";
+    chip.style.display = "inline-block";
+}
+
+function updateDrivingNowBadge() {
+    const badge = document.getElementById("ui-driving-now");
+    if (!badge) return;
+    const live = nodeReceivedAt.fuel > 0 && Date.now() - nodeReceivedAt.fuel <= FUEL_MAX_AGE_MS;
+    badge.style.display = live ? "inline-block" : "none";
 }
 
 function parseTimestampMs(timestamp) {
@@ -369,8 +631,93 @@ function resolveTimingLapsRemaining(timing, fallbackCurrentLap = null) {
     return null;
 }
 
+/** Where the car was, in laps since the start (117.41 = 41 % into lap 118), or null when that is unknown. */
+function carPositionLaps(fuel, timing) {
+    // The fuel node first: its position was measured together with the liters.
+    for (const node of [fuel, timing]) {
+        const completed = toFiniteNumber(node?.completedLaps);
+        const part = toFiniteNumber(node?.trackPositionPercent);
+        if (completed !== null && completed >= 0 && part !== null && part >= 0 && part <= 1) return completed + part;
+    }
+    return null;
+}
+
+/**
+ * The lap that ends the race, or null when that is unknown. totalLaps can have a fraction in a timed
+ * race, and the lap in which the time runs out has to be finished. lapsRemaining is already rounded up
+ * and counts from the last crossing of the line, so it is only added to whole laps.
+ */
+function resolveFinishLap(timing, position) {
+    const total = toPositiveNumber(timing?.totalLaps);
+    if (total) return Math.ceil(total);
+    const lapsRemaining = toFiniteNumber(timing?.lapsRemaining);
+    const completed = toFiniteNumber(timing?.completedLaps) ?? position;
+    return lapsRemaining !== null && lapsRemaining >= 0 && completed !== null
+        ? Math.floor(completed) + Math.ceil(lapsRemaining) : null;
+}
+
+/**
+ * The fuel stops up to the finish, for every place that shows them, with the rules of the plugin's
+ * pit window: fuel for all laps to the finish and a reserve of 0.3 L, or a stop is needed.
+ * pitLap is the last lap the car can finish on its fuel, so it has to come in at the end of that lap.
+ * Unknown values are null; stops 0 means that the fuel lasts. Without the position of the car there is
+ * no pit lap, but the laps left still say how many stops are needed.
+ */
+function resolveNextStop(fuel, timing) {
+    const RESERVE_LITERS = 0.3;
+    const TOLERANCE = 0.0001;
+    const perLap = toPositiveNumber(fuel?.fuelPerLap);
+    const liters = toFiniteNumber(fuel?.currentLiters);
+    const tank = usableTankLiters(fuel);
+    const position = carPositionLaps(fuel, timing);
+    const finishLap = resolveFinishLap(timing, position);
+    const fuelLaps = perLap && liters !== null ? Math.max(0, liters / perLap) : null;
+    const emptyAt = fuelLaps !== null && position !== null ? position + fuelLaps : null;
+    const lapsRemaining = toFiniteNumber(timing?.lapsRemaining);
+    const lapsLeft = position !== null ? (finishLap !== null ? finishLap - position : null)
+        : (lapsRemaining !== null && lapsRemaining >= 0 ? lapsRemaining : null);
+    const none = { fuelLaps, lapsLeft, emptyAt, stops: null, pitLap: null, lapsToPit: null, stopLaps: [] };
+    if (fuelLaps === null) return none;
+
+    let stops = null;
+    if (lapsLeft !== null) {
+        const deficit = lapsLeft * perLap + RESERVE_LITERS - liters;
+        if (lapsLeft <= 0 || deficit <= TOLERANCE) return { ...none, stops: 0 };
+        if (tank) stops = Math.ceil(deficit / tank);
+    }
+    if (emptyAt === null) return { ...none, stops };
+    const currentLap = Math.floor(position) + 1;
+    // A stop at the end of the last lap comes too late; it matters when only the reserve is missing.
+    const lastStopLap = finishLap === null ? Infinity : Math.max(currentLap, finishLap - 1);
+    const pitLap = Math.min(lastStopLap, Math.max(currentLap, Math.floor(emptyAt + TOLERANCE)));
+    const stopLaps = [pitLap];
+    const lapsPerTank = Math.max(1, Math.floor(tank / perLap + TOLERANCE));
+    while (stopLaps.length < Math.min(stops ?? 1, 100) && stopLaps.at(-1) < lastStopLap) {
+        stopLaps.push(Math.min(lastStopLap, stopLaps.at(-1) + lapsPerTank));
+    }
+    // Counted from the completed laps, the lap number that the page shows: that lap + lapsToPit = pitLap.
+    return { fuelLaps, lapsLeft, emptyAt, stops, pitLap, lapsToPit: pitLap - Math.floor(position), stopLaps };
+}
+
+function formatPitLap(stop) {
+    return stop.stops === 0 ? "No stop" : stop.pitLap !== null ? `L${stop.pitLap}` : "--";
+}
+
 function updateDashboard(payload) {
+    const carId = payload.fuel?.carId || payload.timing?.carId;
+    if (payload.fuel && !hasFuelData(payload.fuel)) {
+        payload = { ...payload, fuel: null };
+        blankFuelKpis();
+    }
     updateDriverPluginWarning(payload);
+    if (payload.timing && !areCarFieldsLive(payload)) {
+        const sessionTiming = { ...payload.timing };
+        CAR_TIMING_FIELDS.forEach(field => { delete sessionTiming[field]; });
+        payload = { ...payload, timing: sessionTiming };
+        // Drop what was shown while the driver was live; replaced below where possible.
+        uiDriverName.textContent = "--";
+        uiDriverPosition.textContent = "P--";
+    }
     const playerLeaderboardEntry = getPlayerLeaderboardEntry(payload);
     const isDeltaMode = shouldUseDeltaToBestMode(payload?.timing?.sessionTypeName);
 
@@ -378,16 +725,18 @@ function updateDashboard(payload) {
     const resolvedDriverName = payload.timing?.driverName || payload.playerStint?.driverName;
     if (resolvedDriverName) {
         uiDriverName.textContent = resolvedDriverName;
+    } else if (payload.playerStint?.driverName === "") {
+        uiDriverName.textContent = UNKNOWN_DRIVER;
     }
 
-    if (payload.fuel && payload.fuel.carId) {
-        uiCarId.textContent = payload.fuel.carId;
+    if (carId) {
+        uiCarId.textContent = carId;
     }
 
     {
         // Prefer class position from leaderboard (PositionInClass); fall back to overall position
         const posToShow = playerLeaderboardEntry?.p ?? payload.timing?.position;
-        if (posToShow !== undefined && posToShow !== null) {
+        if (Number(posToShow) > 0) {
             uiDriverPosition.textContent = `P${posToShow}`;
         }
     }
@@ -400,7 +749,7 @@ function updateDashboard(payload) {
         const myPace = parseLapTimeSeconds(playerLeaderboardEntry.a5);
 
         // Gap to leader
-        uiDriverGap.textContent = isLeader ? "LEADER" : (playerLeaderboardEntry.g || "--");
+        uiDriverGap.textContent = isLeader ? "Leader" : (playerLeaderboardEntry.g || "--");
 
         // Find car immediately ahead and behind in same class (by position)
         const myClass = playerLeaderboardEntry.cl || null;
@@ -411,12 +760,14 @@ function updateDashboard(payload) {
         function renderRival(nameEl, intervalEl, gapEl, paceEl, rival, intervalValue, isBehind) {
             if (!rival) {
                 nameEl.textContent = "--";
+                nameEl.title = "";
                 intervalEl.textContent = "--";
                 if (gapEl) gapEl.textContent = "--";
                 paceEl.innerHTML = "";
                 return;
             }
             nameEl.textContent = rival.n || `#${rival.c}` || "--";
+            nameEl.title = nameEl.textContent;
             intervalEl.textContent = intervalValue || "--";
             if (gapEl) gapEl.textContent = rival.g || "--";
 
@@ -431,8 +782,8 @@ function updateDashboard(payload) {
                     ? (faster ? "they are slower" : "they are faster")
                     : (faster ? "we are faster" : "we are slower");
                 paceEl.innerHTML =
-                    `<span class="pace-badge ${badgeClass}">${sign}${absDelta.toFixed(2)}s</span>` +
-                    `<span class="pace-badge-5l-label" title="Based on 5-lap average pace">${desc} · 5L avg</span>`;
+                    `<span class="pace-badge ${badgeClass}">${sign}${absDelta.toFixed(2)} s</span>` +
+                    `<span class="pace-badge-5l-label" title="Based on 5-lap average pace">${desc} · 5-lap average</span>`;
             } else {
                 paceEl.innerHTML = "";
             }
@@ -446,15 +797,20 @@ function updateDashboard(payload) {
         renderRival(uiBehindName, uiBehindInterval, uiBehindGap, uiBehindPace, behind,
             behind?.i || "--", true);
 
-        uiDriverStintLaps.textContent = playerLeaderboardEntry.st ?? payload.playerStint?.currentStintLaps ?? "--";
+        const playerTireStint = Number(playerLeaderboardEntry.ts);
+        const playerTireStintBadge = Number.isFinite(playerTireStint) && playerTireStint > 1
+            ? `<sup class="tire-stint-badge" title="Stint ${playerTireStint} on these tires">${playerTireStint}</sup>`
+            : "";
+        uiDriverStintLaps.innerHTML = `${escapeHtml(playerLeaderboardEntry.st ?? playerLeaderboardEntry.tsl ?? payload.playerStint?.currentStintLaps ?? "--")}${playerTireStintBadge}`;
     }
 
     if (payload.timing && payload.timing.sessionTime !== undefined && payload.timing.sessionTime !== null) {
-        uiSessionTime.textContent = formatSessionTime(payload.timing.sessionTime);
+        const timeLeft = raceTimeLeftSeconds(payload.timing);
+        uiSessionTime.textContent = formatSessionTime(timeLeft ?? payload.timing.sessionTime);
 
         if (payload.timing.sessionTimeTotal !== undefined) {
             const tTotal = parseDurationSeconds(payload.timing.sessionTimeTotal) || 0;
-            const tLeft = parseDurationSeconds(payload.timing.sessionTime) || 0;
+            const tLeft = timeLeft || 0;
             const timeElapsed = Math.max(0, tTotal - tLeft);
             uiSessionElapsed.textContent = formatSessionTime(timeElapsed);
             uiSessionTotal.textContent = formatSessionTime(tTotal);
@@ -467,13 +823,16 @@ function updateDashboard(payload) {
     // Hoisted so the stint-time write below can also be gated by it.
     let fuelIsStale = false;
 
+    const nextStop = resolveNextStop(payload.fuel,
+        payload.timing && isNodeFresh("timing", payload.timing) ? payload.timing : null);
+
     // Fuel Box
     if (payload.fuel) {
         // Use the timestamp the C# plugin embedded at write time, not Date.now().
         // Firebase delivers the last-written value on every connect, so using Date.now()
         // would reset the staleness clock even when the payload is hours old.
-        const fuelWriteTs = payload.fuel.timestamp ? new Date(payload.fuel.timestamp).getTime() : 0;
-        lastFuelPayloadTimestampMs = fuelWriteTs > 0 ? fuelWriteTs : Date.now();
+        // Receive time in this browser (see nodeReceivedAt); never the sender's clock.
+        lastFuelPayloadTimestampMs = nodeReceivedAt.fuel;
         const connectedLive = roomRef && uiStatusDot.classList.contains("connected");
         fuelIsStale = connectedLive && (Date.now() - lastFuelPayloadTimestampMs > FUEL_NO_DATA_TIMEOUT_MS);
         checkFuelDataFreshness(); // show/hide the notice and blank KPIs if stale
@@ -481,31 +840,26 @@ function updateDashboard(payload) {
         // Only write KPI values when data is actually fresh — checkFuelDataFreshness()
         // just blanked them to "--"; overwriting with stale values causes visible flicker.
         if (!fuelIsStale) {
-            const liters = parseFloat(payload.fuel.currentLiters || 0);
-            const max = parseFloat(payload.fuel.maxLiters || 1);
-            const pct = payload.fuel.currentPercentage || (liters / max) * 100;
+            const liters = toFiniteNumber(payload.fuel.currentLiters);
+            const usable = usableTankLiters(payload.fuel);
+            const sentPct = toFiniteNumber(payload.fuel.currentPercentage);
+            const pct = liters !== null && usable > 0 ? (liters / usable) * 100
+                : (sentPct !== null ? sentPct : 0);
+            const fuelPerLap = toPositiveNumber(payload.fuel.fuelPerLap);
+            const lapsRemain = toFiniteNumber(payload.fuel.lapsRemaining);
 
-            uiFuelLiters.textContent = liters.toFixed(1);
+            uiFuelLiters.textContent = liters !== null ? liters.toFixed(1) : "--";
             uiFuelBar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
 
-            uiFuelPerLap.textContent = parseFloat(payload.fuel.fuelPerLap || 0).toFixed(2);
-            uiFuelLapsRemain.textContent = parseFloat(payload.fuel.lapsRemaining || 0).toFixed(1);
+            uiFuelPerLap.textContent = fuelPerLap ? fuelPerLap.toFixed(2) : "--";
+            uiFuelLapsRemain.textContent = lapsRemain !== null && lapsRemain >= 0 ? lapsRemain.toFixed(1) : "--";
+            if (uiFuelPitLap) uiFuelPitLap.textContent = formatPitLap(nextStop);
 
-            // Color warnings based on fuel percentage
-            if (pct < 10) {
-                uiFuelBar.style.background = "linear-gradient(90deg, #ff3b30, #ff6961)";
-                uiFuelBar.style.boxShadow = "0 0 10px rgba(255, 59, 48, 0.5)";
-            } else if (pct < 25) {
-                uiFuelBar.style.background = "linear-gradient(90deg, #ffcc00, #ffdb4d)";
-                uiFuelBar.style.boxShadow = "0 0 10px rgba(255, 204, 0, 0.5)";
-            } else {
-                uiFuelBar.style.background = "linear-gradient(90deg, #0a84ff, #5e5ce6)";
-                uiFuelBar.style.boxShadow = "0 0 10px rgba(10, 132, 255, 0.5)";
-            }
+            showFuelLevel(liters === null && sentPct === null ? "unknown" : pct < 10 ? "critical" : pct < 25 ? "low" : "ok");
         }
 
         updateFuelHistory(payload);
-        renderFuelChart();
+        renderFuelChart(nextStop);
     }
 
     // Timing
@@ -513,8 +867,11 @@ function updateDashboard(payload) {
         uiCurrentLapTime.textContent = formatLapDisplay(
             payload.timing.lastLapTime ?? playerLeaderboardEntry?.l
         );
-        uiCompletedLaps.textContent = payload.timing.completedLaps || "0";
-        currentTelemetryLap = parseFloat(payload.timing.completedLaps || 0);
+        const completedLapsNow = resolveCompletedLaps(payload.timing,
+            payload.playerStint && isNodeFresh("playerStint", payload.playerStint) ? payload.playerStint : null,
+            playerLeaderboardEntry);
+        uiCompletedLaps.textContent = completedLapsNow ?? "--";
+        currentTelemetryLap = completedLapsNow;
         renderStrategyGrid();
 
         const bestTime = formatLapDisplay(payload.timing.bestLapTime ?? playerLeaderboardEntry?.b);
@@ -532,7 +889,7 @@ function updateDashboard(payload) {
         // Stint Planner timeline rendering
         // Only show when we have real position data — completedLaps=0 and trackPct=0
         // means the driver plugin is not installed; hide the card rather than showing "Lap 0".
-        const timingIsFresh = isRecentData(payload.timing.timestamp);
+        const timingIsFresh = isNodeFresh("timing", payload.timing);
         const _completed = parseFloat(payload.timing.completedLaps);
         const _trackPct  = parseFloat(payload.timing.trackPositionPercent);
         const _totalLaps = parseFloat(payload.timing.totalLaps);
@@ -559,7 +916,8 @@ function updateDashboard(payload) {
             uiStintTotal.textContent = Math.ceil(totalLaps);
             if (uiLapsRemaining) {
                 if (lapsRemaining !== null) {
-                    uiLapsRemaining.textContent = `${Math.max(0, Math.ceil(lapsRemaining))} laps left`;
+                    const wholeLaps = Math.max(0, Math.ceil(lapsRemaining));
+                    uiLapsRemaining.textContent = `${wholeLaps} ${wholeLaps === 1 ? "lap" : "laps"} left`;
                     uiLapsRemaining.style.display = "inline-flex";
                 } else {
                     uiLapsRemaining.style.display = "none";
@@ -572,37 +930,19 @@ function updateDashboard(payload) {
                 uiSplashBadge.style.display = "none";
             }
 
-            const hasFreshFuelStrategy = payload.fuel && !fuelIsStale && isRecentData(payload.fuel.timestamp);
-            if (hasFreshFuelStrategy && payload.fuel.lapsRemaining > 0) {
-                let nextPitLap = exactCurrentLap + parseFloat(payload.fuel.lapsRemaining);
-                let markerCount = 0;
-                let tankSizeLaps = 0;
-
-                if (payload.fuel.maxLiters > 0 && payload.fuel.fuelPerLap > 0) {
-                    tankSizeLaps = payload.fuel.maxLiters / payload.fuel.fuelPerLap;
-                }
-
-                // Collect all upcoming pit stops to identify the last one (S&D)
-                const pitStops = [];
-                while (nextPitLap < totalLaps && markerCount < 10) {
-                    pitStops.push((nextPitLap / totalLaps) * 100);
-                    if (tankSizeLaps > 0) {
-                        nextPitLap += tankSizeLaps;
-                    } else {
-                        break;
-                    }
-                    markerCount++;
-                }
+            const hasFreshFuelStrategy = payload.fuel && !fuelIsStale && isNodeFresh("fuel", payload.fuel);
+            if (hasFreshFuelStrategy && nextStop.fuelLaps !== null) {
+                const usableLiters = usableTankLiters(payload.fuel);
+                const pitStops = nextStop.stopLaps;
 
                 // Compute Splash & Dash laps: laps remaining in race at the last pit stop
                 if (uiSplashBadge) {
-                    if (pitStops.length > 0) {
-                        const lastPitLap = (pitStops[pitStops.length - 1] / 100) * totalLaps;
-                        const splashLaps = Math.max(0, Math.ceil(totalLaps - lastPitLap));
-                        const splashFuel = tankSizeLaps > 0
+                    const splashLaps = pitStops.length > 0 ? Math.max(0, Math.ceil(totalLaps) - pitStops[pitStops.length - 1]) : 0;
+                    if (splashLaps > 0) {
+                        const splashFuel = usableLiters > 0
                             ? Math.min(
-                                parseFloat(payload.fuel.maxLiters || 0),
-                                Math.max(0, splashLaps * parseFloat(payload.fuel.fuelPerLap || 0))
+                                usableLiters,
+                                Math.max(0, splashLaps * (toPositiveNumber(payload.fuel.fuelPerLap) || 0))
                               )
                             : 0;
                         const fuelStr = splashFuel > 0 ? ` · ${splashFuel.toFixed(1)} L` : "";
@@ -614,7 +954,8 @@ function updateDashboard(payload) {
                 }
 
                 // Render markers — the last one is highlighted as the Splash & Dash stop
-                pitStops.forEach((pct, idx) => {
+                pitStops.forEach((lap, idx) => {
+                    const pct = Math.min(100, (lap / totalLaps) * 100);
                     const isSplash = idx === pitStops.length - 1;
                     const cls = isSplash ? "pit-marker pit-marker-splash" : "pit-marker";
                     uiPitMarkers.innerHTML += `<div class="${cls}" style="left: ${pct}%"></div>`;
@@ -639,8 +980,8 @@ function updateDashboard(payload) {
     // Stint time remaining = laps remaining × avg lap time.
     // Guard with fuelIsStale to prevent overwriting the "--" that checkFuelDataFreshness() set.
     if (!fuelIsStale && uiFuelStintTimeRemain) {
-        const lapsRem = parseFloat(payload.fuel?.lapsRemaining || 0);
-        if (lapsRem > 0 && lastKnownAvgLapSeconds > 0) {
+        const lapsRem = toPositiveNumber(payload.fuel?.lapsRemaining);
+        if (lapsRem && lastKnownAvgLapSeconds > 0) {
             uiFuelStintTimeRemain.textContent = formatStintDuration(lapsRem * lastKnownAvgLapSeconds);
         } else if (payload.fuel) {
             uiFuelStintTimeRemain.textContent = "--";
@@ -681,33 +1022,56 @@ function updateDashboard(payload) {
 function updateDriverPluginWarning(payload) {
     if (!uiDriverPluginWarning) return;
 
-    const hasFreshSharedData = isRecentData(payload?.timing?.timestamp)
-        || isRecentData(payload?.leaderboard?.timestamp)
-        || isRecentData(payload?.playerStint?.timestamp);
-    const hasFreshActiveDriverFuel = isRecentData(payload?.fuel?.timestamp);
+    const hasFreshSharedData = (payload?.timing && isNodeFresh("timing", payload.timing))
+        || (payload?.leaderboard && isNodeFresh("leaderboard", payload.leaderboard))
+        || (payload?.playerStint && isNodeFresh("playerStint", payload.playerStint));
+    const hasRecentActiveDriverFuel = hasReceivedFuelSnapshot
+        && lastFuelUpdateReceivedAt > 0
+        && Date.now() - lastFuelUpdateReceivedAt < DRIVER_FUEL_UPDATE_TIMEOUT_MS;
 
-    uiDriverPluginWarning.style.display = hasFreshSharedData && !hasFreshActiveDriverFuel
+    uiDriverPluginWarning.style.display = hasFreshSharedData && hasReceivedFuelSnapshot && !hasRecentActiveDriverFuel
         ? "flex"
         : "none";
 }
 
 // Strategy Grid Logic
+function showStrategyState(state, text, emptyText) {
+    uiStrategyStatus.dataset.state = state;
+    uiStrategyStatus.textContent = text;
+    strategyEmptyText = emptyText;
+    renderStrategyGrid();
+}
+
+/** The rows of a CSV text as lists of cells. A quoted cell can hold commas, line breaks and doubled quotes. */
+function parseCsv(text) {
+    const rows = [];
+    for (const [, separator, quoted, plain] of ("\n" + text).matchAll(/(,|\r?\n)(?:"((?:[^"]|"")*)"[^,\r\n]*|([^,\r\n]*))/g)) {
+        if (separator !== ",") rows.push([]);
+        rows.at(-1).push((quoted !== undefined ? quoted.replaceAll('""', '"') : plain).trim());
+    }
+    return rows;
+}
+
+/** A load that fails leaves the rows of the last good one. */
 async function fetchStrategyCSV(url) {
     try {
-        uiStrategyStatus.textContent = "Loading...";
-        uiStrategyStatus.style.color = "var(--text-secondary)";
+        if (googleSheetStints.length === 0) showStrategyState("loading", "Loading...", "Loading the plan from the spreadsheet");
         cardStrategyGrid.style.display = "flex";
 
-        const response = await fetch(url);
+        const limit = new AbortController(); // AbortSignal.timeout is missing in older browsers
+        setTimeout(() => limit.abort(), SHEET_TIMEOUT_MS);
+        const response = await fetch(url, { cache: "no-store", signal: limit.signal });
         if (!response.ok) throw new Error("Failed to fetch CSV");
 
         const csvText = await response.text();
-        const rows = csvText.split('\n');
+        const rows = parseCsv(csvText);
+        // An error or login page also comes with status 200. A stint needs 6 columns, the notes are optional.
+        if (csvText.trimStart().startsWith("<") || !rows.some(cols => cols.length >= 6)) throw new Error("The answer is not the plan");
 
         // Skip header row
         googleSheetStints = [];
         for (let i = 1; i < rows.length; i++) {
-            const cols = rows[i].split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+            const cols = rows[i];
             if (cols.length >= 6 && cols[0] !== "") {
                 googleSheetStints.push({
                     stintId: cols[0],
@@ -721,20 +1085,16 @@ async function fetchStrategyCSV(url) {
             }
         }
 
-        uiStrategyStatus.textContent = "Live Linked";
-        uiStrategyStatus.style.color = "var(--accent-green)";
-        renderStrategyGrid();
-
+        showStrategyState("linked", "Linked", "No valid stints found in the spreadsheet.");
     } catch (e) {
         console.error("CSV Fetch Error:", e);
-        uiStrategyStatus.textContent = "Sync Error";
-        uiStrategyStatus.style.color = "var(--accent-red)";
+        showStrategyState("failed", "Sync error", "The spreadsheet could not be loaded. Please check its address and that it is shared.");
     }
 }
 
 function renderStrategyGrid() {
     if (googleSheetStints.length === 0) {
-        uiStrategyTbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-secondary);">No valid stints found in the spreadsheet.</td></tr>`;
+        uiStrategyTbody.innerHTML = `<tr class="table-empty"><td colspan="7">${escapeHtml(strategyEmptyText)}</td></tr>`;
         return;
     }
 
@@ -742,7 +1102,7 @@ function renderStrategyGrid() {
     let accumulatedLaps = 0;
     let activeStintIndex = -1;
 
-    for (let i = 0; i < googleSheetStints.length; i++) {
+    for (let i = 0; currentTelemetryLap !== null && i < googleSheetStints.length; i++) {
         accumulatedLaps += googleSheetStints[i].targetLaps;
         if (currentTelemetryLap < accumulatedLaps && activeStintIndex === -1) {
             activeStintIndex = i;
@@ -750,29 +1110,24 @@ function renderStrategyGrid() {
     }
 
     // If race finished or laps exceed plan
-    if (activeStintIndex === -1) activeStintIndex = googleSheetStints.length - 1;
+    if (activeStintIndex === -1 && currentTelemetryLap !== null) activeStintIndex = googleSheetStints.length - 1;
 
     let html = "";
     googleSheetStints.forEach((s, idx) => {
-        let rowClass = "";
-        let statusIcon = "";
-
-        if (idx < activeStintIndex) {
-            rowClass = "stint-completed";
-            statusIcon = "✓ ";
-        } else if (idx === activeStintIndex) {
-            rowClass = "stint-active";
-            statusIcon = "▶ ";
-        }
+        // Done, running and coming stints: a mark whose shape says it, and a word
+        const [rowClass, stateMark, stateText] = idx < activeStintIndex ? ["stint-completed", "mark-good", "Done"]
+            : idx === activeStintIndex ? ["stint-active", "mark-now", "Now"]
+            : ["", "", "Planned"];
+        const newTires = s.tires.toLowerCase() === "new";
 
         html += `<tr class="${rowClass}">
-            <td>${statusIcon}Stint ${s.stintId}</td>
-            <td style="font-weight: 600;">${s.driver}</td>
-            <td style="font-family: monospace;">${s.targetLaps} LAPS</td>
-            <td style="font-family: monospace; color: var(--text-secondary);">${s.pace}</td>
-            <td><span class="pill-badge pill-${s.tires.toLowerCase() === 'new' ? 'green' : 'gray'}">${s.tires}</span></td>
-            <td><span class="pill-badge pill-blue">${s.fuelAdd}</span></td>
-            <td style="font-size: 0.8rem; color: var(--text-secondary);">${s.notes}</td>
+            <td class="cell-stint">Stint ${escapeHtml(s.stintId)}<span class="stint-state"><span class="mark ${stateMark}"></span>${stateText}</span></td>
+            <td class="cell-name">${escapeHtml(s.driver)}</td>
+            <td class="number" data-label="Target laps">${s.targetLaps}</td>
+            <td class="number" data-label="Pace">${escapeHtml(s.pace)}</td>
+            <td data-label="Tires"><span class="tire-set${newTires ? " tire-set-new" : ""}">${escapeHtml(s.tires)}</span></td>
+            <td data-label="Fuel add">${escapeHtml(s.fuelAdd)}</td>
+            <td class="cell-notes" data-label="Notes">${escapeHtml(s.notes)}</td>
         </tr>`;
     });
 
@@ -785,22 +1140,32 @@ function renderStrategyGrid() {
  * (i.e., the room is live but the driver simply isn't sharing fuel).
  */
 function checkFuelDataFreshness() {
+    updateFuelSourceChip();
+    updateDrivingNowBadge();
     if (!uiFuelNoData) return;
     const connectedLive = roomRef && uiStatusDot.classList.contains("connected");
-    const noRecentFuel = connectedLive && (Date.now() - lastFuelPayloadTimestampMs > FUEL_NO_DATA_TIMEOUT_MS);
+    const noRecentFuel = connectedLive && (Date.now() - nodeReceivedAt.fuel > FUEL_NO_DATA_TIMEOUT_MS);
     uiFuelNoData.style.display = noRecentFuel ? "flex" : "none";
 
     // Blank out stale fuel KPIs so observers don't mistake old values for live data
-    if (noRecentFuel) {
-        uiFuelLiters.textContent = "--";
-        uiFuelBar.style.width = "0%";
-        uiFuelBar.style.background = "linear-gradient(90deg, rgba(255,255,255,0.12), rgba(255,255,255,0.05))";
-        uiFuelBar.style.boxShadow = "none";
-        uiFuelPerLap.textContent = "--";
-        uiFuelLapsRemain.textContent = "--";
-        if (uiFuelPitLap) uiFuelPitLap.textContent = "--";
-        if (uiFuelStintTimeRemain) uiFuelStintTimeRemain.textContent = "--";
-    }
+    if (noRecentFuel) blankFuelKpis();
+}
+
+function blankFuelKpis() {
+    uiFuelLiters.textContent = "--";
+    uiFuelBar.style.width = "0%";
+    showFuelLevel("unknown");
+    uiFuelPerLap.textContent = "--";
+    uiFuelLapsRemain.textContent = "--";
+    if (uiFuelPitLap) uiFuelPitLap.textContent = "--";
+    if (uiFuelStintTimeRemain) uiFuelStintTimeRemain.textContent = "--";
+}
+
+/** Colour of the fuel bar and the words for it; without a value neither says anything. */
+function showFuelLevel(level) {
+    uiFuelBar.dataset.level = level;
+    uiFuelLevel.hidden = level !== "low" && level !== "critical";
+    uiFuelLevelText.textContent = level === "critical" ? "Fuel below 10 %" : level === "low" ? "Fuel below 25 %" : "";
 }
 
 function updateFuelHistory(payload) {
@@ -810,7 +1175,8 @@ function updateFuelHistory(payload) {
     const liters = Number(fuelPayload.currentLiters);
     if (!Number.isFinite(liters)) return;
 
-    const completedLaps = Number(payload?.timing?.completedLaps || 0);
+    const completedLaps = toFiniteNumber(payload?.timing?.completedLaps ?? fuelPayload.completedLaps);
+    if (completedLaps === null) return;
     const timestamp = fuelPayload.timestamp || payload?.timing?.timestamp || new Date().toISOString();
     const sampleKey = `${timestamp}|${completedLaps}|${liters.toFixed(3)}`;
 
@@ -865,25 +1231,7 @@ function updateFuelHistory(payload) {
     }
 }
 
-/**
- * Linear regression over [{x, y}] points.
- * Returns { slope, intercept } or null if degenerate.
- */
-function linearRegression(points) {
-    const n = points.length;
-    if (n < 2) return null;
-    const sumX  = points.reduce((s, p) => s + p.x, 0);
-    const sumY  = points.reduce((s, p) => s + p.y, 0);
-    const sumXY = points.reduce((s, p) => s + p.x * p.y, 0);
-    const sumX2 = points.reduce((s, p) => s + p.x * p.x, 0);
-    const denom = n * sumX2 - sumX * sumX;
-    if (Math.abs(denom) < 1e-10) return null;
-    const slope = (n * sumXY - sumX * sumY) / denom;
-    const intercept = (sumY - slope * sumX) / n;
-    return { slope, intercept };
-}
-
-function renderFuelChart() {
+function renderFuelChart(nextStop) {
     if (!uiFuelChartCanvas || !uiFuelChartEmpty) return;
 
     // Only show current stint, and only samples that carry a fuel level
@@ -895,7 +1243,6 @@ function renderFuelChart() {
             fuelChart.data.datasets.forEach(ds => { ds.data = []; });
             fuelChart.update("none");
         }
-        if (uiFuelPitLap) uiFuelPitLap.textContent = "--";
         return;
     }
 
@@ -906,36 +1253,18 @@ function renderFuelChart() {
     // Dataset 0: actual fuel level per completed lap  {x: lap, y: liters}
     const actualData = currentStint.map(s => ({ x: s.absoluteLap, y: s.liters }));
 
-    // Linear regression from the last 5 samples (or fewer)
-    const regSamples = currentStint.slice(-5);
-    const reg = linearRegression(regSamples.map(s => ({ x: s.absoluteLap, y: s.liters })));
-
-    let forecastData = [];
-    let pitMarkerData = [];
-    let pitLap = null;
-
-    if (reg && reg.slope < 0) {
-        // x-intercept: when fuel hits 0
-        pitLap = -reg.intercept / reg.slope;
-
-        // Forecast line anchors at start of the regression window
-        const forecastStartLap = regSamples[0].absoluteLap;
-        const forecastStartY = reg.slope * forecastStartLap + reg.intercept;
-        forecastData = [
-            { x: forecastStartLap, y: Math.max(0, forecastStartY) },
-            { x: pitLap,           y: 0 }
-        ];
-        pitMarkerData = [{ x: pitLap, y: 0 }];
-    }
-
-    if (uiFuelPitLap) {
-        uiFuelPitLap.textContent = pitLap !== null ? `L${Math.ceil(pitLap)}` : "--";
-    }
+    // Forecast from the latest sample to the lap in which the fuel runs out
+    const latest = currentStint[currentStint.length - 1];
+    const emptyAt = nextStop.emptyAt !== null && nextStop.emptyAt > latest.absoluteLap ? nextStop.emptyAt : null;
+    const forecastData = emptyAt !== null
+        ? [{ x: latest.absoluteLap, y: latest.liters }, { x: emptyAt, y: 0 }]
+        : [];
+    const pitMarkerData = emptyAt !== null && nextStop.stops !== 0 ? [{ x: emptyAt, y: 0 }] : [];
 
     // Axis bounds
     const lapMin  = currentStint[0].absoluteLap;
-    const lapMax  = pitLap !== null
-        ? Math.ceil(pitLap) + 1
+    const lapMax  = emptyAt !== null
+        ? Math.ceil(emptyAt) + 1
         : currentStint[currentStint.length - 1].absoluteLap + 3;
     const litersTop = currentStint.reduce((max, s) => Math.max(max, s.liters), 0);
 
@@ -947,14 +1276,14 @@ function renderFuelChart() {
     fuelChart.options.scales.x.max = lapMax;
     fuelChart.options.scales.y.max = Math.ceil(litersTop * 1.12);
 
-    // Footer in tooltip: laps remaining until predicted stop
-    const pitLapForFooter = pitLap;
-    fuelChart.options.plugins.tooltip.callbacks.footer = pitLapForFooter !== null
+    // Footer in tooltip: how long the fuel lasts, and the pit lap shown above the chart
+    const emptyAtForFooter = nextStop.stops === 0 ? null : emptyAt;
+    fuelChart.options.plugins.tooltip.callbacks.footer = emptyAtForFooter !== null
         ? (items) => {
             const x = items[0]?.parsed?.x;
             if (x == null) return "";
-            const lapsLeft = Math.max(0, pitLapForFooter - x).toFixed(1);
-            return `\u25CF  Pit in ~${lapsLeft} laps  (L${Math.ceil(pitLapForFooter)})`;
+            const lapsLeft = Math.max(0, emptyAtForFooter - x).toFixed(1);
+            return `\u25CF  Fuel for ~${lapsLeft} ${lapsLeft === "1.0" ? "lap" : "laps"}, pit lap ${formatPitLap(nextStop)}`;
           }
         : undefined;
 
@@ -973,20 +1302,25 @@ function renderPlayerStintChart(stintPayload, fallbackDriverName = "") {
     }
 
     cardStintChart.style.display = "flex";
-    uiStintChartDriver.textContent = stintPayload?.driverName || fallbackDriverName || "Player car";
+    uiStintChartDriver.textContent = stintPayload?.driverName === "" ? UNKNOWN_DRIVER
+        : stintPayload?.driverName || fallbackDriverName || "Player car";
 
     const lapTimes = Array.isArray(stintPayload?.lapTimes)
         ? stintPayload.lapTimes
             .map(point => ({
                 lap: Number(point?.lap),
-                seconds: Number(point?.seconds)
+                seconds: Number(point?.seconds),
+                excluded: point?.excluded === true
             }))
             .filter(point => Number.isFinite(point.lap) && point.lap >= 0 && Number.isFinite(point.seconds) && point.seconds > 0)
         : [];
 
-    const averageLapSeconds = toPositiveNumber(stintPayload?.averageLapSeconds) || 0;
-    const last5LapAverageSeconds = toPositiveNumber(stintPayload?.last5LapAverageSeconds);
-    const bestLapSeconds = lapTimes.length > 0 ? Math.min(...lapTimes.map(point => point.seconds)) : 0;
+    // With no timed lap in this stint, any average still sent belongs to the previous one.
+    const paceSeconds = paceLapSeconds(lapTimes);
+    const hasTimedLaps = paceSeconds.length > 0 && stintPayload?.timedLapCount !== 0;
+    const averageLapSeconds = (hasTimedLaps && toPositiveNumber(stintPayload?.averageLapSeconds)) || 0;
+    const last5LapAverageSeconds = hasTimedLaps ? toPositiveNumber(stintPayload?.last5LapAverageSeconds) : 0;
+    const bestLapSeconds = paceSeconds.length > 0 ? Math.min(...paceSeconds) : 0;
     const currentStintLaps = Number.isFinite(Number(stintPayload?.currentStintLaps))
         ? Number(stintPayload.currentStintLaps)
         : lapTimes.length;
@@ -996,7 +1330,7 @@ function renderPlayerStintChart(stintPayload, fallbackDriverName = "") {
     uiStintLast5.textContent = formatLapTime(last5LapAverageSeconds);
     uiStintLapCount.textContent = String(Math.max(currentStintLaps, lapTimes.length, 0));
 
-    if (lapTimes.length === 0) {
+    if (paceSeconds.length === 0) {
         uiStintChartEmpty.style.display = "flex";
         if (stintChart) {
             stintChart.data.labels = [];
@@ -1014,14 +1348,17 @@ function renderPlayerStintChart(stintPayload, fallbackDriverName = "") {
     }
 
     const labels = lapTimes.map(point => `L${point.lap}`);
-    const values = lapTimes.map(point => point.seconds);
-    const minValue = Math.min(...values, averageLapSeconds);
-    const maxValue = Math.max(...values, averageLapSeconds);
+    // Pit in/out and race lap 1 keep their label but leave a gap, so they cannot set the scale.
+    const values = lapTimes.map(point => point.excluded ? null : point.seconds);
+    const scaleValues = averageLapSeconds > 0 ? [...paceSeconds, averageLapSeconds] : paceSeconds;
+    const minValue = Math.min(...scaleValues);
+    const maxValue = Math.max(...scaleValues);
     const span = Math.max(0.35, maxValue - minValue);
 
     stintChart.data.labels = labels;
     stintChart.data.datasets[0].data = values;
-    stintChart.data.datasets[1].data = values.map(() => averageLapSeconds);
+    stintChart.data.datasets[0].spanGaps = true;
+    stintChart.data.datasets[1].data = values.map(() => averageLapSeconds || null);
     stintChart.options.scales.y.suggestedMin = Math.max(0, minValue - span * 0.2);
     stintChart.options.scales.y.suggestedMax = maxValue + span * 0.2;
     stintChart.update();
@@ -1037,16 +1374,11 @@ function ensureStintChart() {
         data: {
             labels: [],
             datasets: [
-                createPrimaryLineDataset({
-                    label: "Lap Time",
-                    startColor: "rgba(118, 214, 255, 0.38)",
-                    endColor: "rgba(10, 132, 255, 0.02)",
-                    borderColor: "rgba(118, 214, 255, 0.98)"
-                }),
+                createPrimaryLineDataset("Lap time"),
                 {
                     label: "Average",
                     data: [],
-                    borderColor: "rgba(255, 255, 255, 0.72)",
+                    borderColor: themeColor("--chart-3"),
                     borderWidth: 1.5,
                     borderDash: [7, 6],
                     pointRadius: 0,
@@ -1080,50 +1412,46 @@ function ensureFuelChart() {
                     data: [],
                     fill: true,
                     tension: 0.3,
-                    borderWidth: 2.6,
-                    borderColor: "rgba(48, 209, 88, 0.96)",
-                    backgroundColor: (context) => createChartGradient(
-                        context.chart,
-                        "rgba(48, 209, 88, 0.30)",
-                        "rgba(48, 209, 88, 0.02)"
-                    ),
-                    pointRadius: 3.5,
-                    pointHoverRadius: 6,
+                    borderWidth: 2,
+                    borderColor: themeColor("--chart-1"),
+                    backgroundColor: themeColor("--chart-1-fill"),
+                    pointRadius: 2,
+                    pointHoverRadius: 5,
                     pointHitRadius: 16,
-                    pointBorderColor: "rgba(48, 209, 88, 0.96)",
-                    pointBackgroundColor: "rgba(13, 17, 23, 0.9)",
+                    pointBorderColor: themeColor("--chart-1"),
+                    pointBackgroundColor: themeColor("--chart-1"),
                     pointHoverBorderWidth: 2,
-                    pointHoverBorderColor: "rgba(255, 255, 255, 0.92)",
-                    pointHoverBackgroundColor: "rgba(48, 209, 88, 1)"
+                    pointHoverBorderColor: themeColor("--text-primary"),
+                    pointHoverBackgroundColor: themeColor("--chart-1")
                 },
-                // 1 — Linear regression forecast (dashed orange, no fill)
+                // 1 — Linear regression forecast (dashed, no fill)
                 {
                     label: "Forecast",
                     data: [],
                     fill: false,
                     tension: 0,
                     borderWidth: 2,
-                    borderColor: "rgba(255, 159, 64, 0.85)",
+                    borderColor: themeColor("--chart-2"),
                     borderDash: [8, 5],
                     backgroundColor: "transparent",
                     pointRadius: 0,
                     pointHoverRadius: 0
                 },
-                // 2 — Predicted pit stop marker (red dot at y=0)
+                // 2 — Predicted pit stop marker (ring at y=0)
                 {
                     label: "Pit Stop",
                     data: [],
                     fill: false,
                     tension: 0,
                     borderWidth: 2,
-                    backgroundColor: "rgba(255, 69, 58, 0.18)",
-                    borderColor: "rgba(255, 69, 58, 0.95)",
+                    backgroundColor: themeColor("--chart-back"),
+                    borderColor: themeColor("--chart-2"),
                     pointStyle: "circle",
                     pointRadius: 7,
                     pointHoverRadius: 9,
                     pointBorderWidth: 2,
-                    pointBorderColor: "rgba(255, 69, 58, 1)",
-                    pointBackgroundColor: "rgba(255, 69, 58, 0.18)"
+                    pointBorderColor: themeColor("--chart-2"),
+                    pointBackgroundColor: themeColor("--chart-back")
                 }
             ]
         },
@@ -1135,18 +1463,18 @@ function ensureFuelChart() {
             plugins: {
                 legend: { display: false },
                 tooltip: {
-                    backgroundColor: "rgba(10, 14, 20, 0.94)",
-                    borderColor: "rgba(255, 255, 255, 0.12)",
+                    backgroundColor: themeColor("--chart-tip"),
+                    borderColor: themeColor("--chart-tip-line"),
                     borderWidth: 1,
                     padding: 12,
                     displayColors: false,
-                    titleColor: "#ffffff",
-                    bodyColor: "#d7dee7",
-                    footerColor: "rgba(255, 159, 64, 0.9)",
-                    footerFont: { family: "Inter, sans-serif", size: 11, style: "normal" },
+                    titleColor: themeColor("--text-primary"),
+                    bodyColor: themeColor("--text-secondary"),
+                    footerColor: themeColor("--chart-2"),
+                    footerFont: { family: themeColor("--font-family"), size: 12, style: "normal" },
                     footerMarginTop: 8,
-                    titleFont: { family: "Inter, sans-serif", weight: "600", size: 12 },
-                    bodyFont:  { family: "Inter, sans-serif", size: 12 },
+                    titleFont: { family: themeColor("--font-family"), weight: "600", size: 12 },
+                    bodyFont:  { family: themeColor("--font-family"), size: 12 },
                     filter: (item) => item.datasetIndex !== 2 && item.parsed.y !== null,
                     callbacks: {
                         title: (items) => {
@@ -1167,24 +1495,24 @@ function ensureFuelChart() {
                 x: {
                     type: "linear",
                     border: { display: false },
-                    grid: { color: "rgba(255, 255, 255, 0.06)", drawBorder: false },
+                    grid: { color: themeColor("--chart-grid"), drawBorder: false },
                     ticks: {
-                        color: "rgba(156, 163, 175, 0.7)",
+                        color: themeColor("--chart-axis"),
                         maxTicksLimit: 8,
                         padding: 8,
-                        font: { family: "Inter, sans-serif", size: 11 },
+                        font: { family: themeColor("--font-family"), size: 12 },
                         callback: (value) => `L${Math.round(value)}`
                     }
                 },
                 y: {
                     min: 0,
                     border: { display: false },
-                    grid: { color: "rgba(255, 255, 255, 0.06)", drawBorder: false },
+                    grid: { color: themeColor("--chart-grid"), drawBorder: false },
                     ticks: {
-                        color: "rgba(156, 163, 175, 0.7)",
+                        color: themeColor("--chart-axis"),
                         maxTicksLimit: 5,
                         padding: 10,
-                        font: { family: "Inter, sans-serif", size: 11 },
+                        font: { family: themeColor("--font-family"), size: 12 },
                         callback: (value) => `${Number(value).toFixed(0)}L`
                     }
                 }
@@ -1193,21 +1521,21 @@ function ensureFuelChart() {
     });
 }
 
-function createPrimaryLineDataset({ label, startColor, endColor, borderColor }) {
+function createPrimaryLineDataset(label) {
     return {
         label,
         data: [],
         fill: true,
         tension: 0.38,
-        borderWidth: 2.6,
-        borderColor,
-        backgroundColor: (context) => createChartGradient(context.chart, startColor, endColor),
+        borderWidth: 2,
+        borderColor: themeColor("--chart-1"),
+        backgroundColor: themeColor("--chart-1-fill"),
         pointRadius: 0,
         pointHoverRadius: 4,
         pointHitRadius: 16,
         pointHoverBorderWidth: 2,
-        pointHoverBorderColor: "rgba(255, 255, 255, 0.92)",
-        pointHoverBackgroundColor: borderColor
+        pointHoverBorderColor: themeColor("--text-primary"),
+        pointHoverBackgroundColor: themeColor("--chart-1")
     };
 }
 
@@ -1230,13 +1558,13 @@ function buildAppleLineOptions({ maxXAxisTicks, yTickFormatter, tooltipTitle, to
                 display: false
             },
             tooltip: {
-                backgroundColor: "rgba(10, 14, 20, 0.94)",
-                borderColor: "rgba(255, 255, 255, 0.12)",
+                backgroundColor: themeColor("--chart-tip"),
+                borderColor: themeColor("--chart-tip-line"),
                 borderWidth: 1,
                 padding: 12,
                 displayColors: false,
-                titleColor: "#ffffff",
-                bodyColor: "#d7dee7",
+                titleColor: themeColor("--text-primary"),
+                bodyColor: themeColor("--text-secondary"),
                 titleFont: {
                     family: theme.fontFamily,
                     weight: "600",
@@ -1269,7 +1597,7 @@ function buildAppleLineOptions({ maxXAxisTicks, yTickFormatter, tooltipTitle, to
                     padding: 8,
                     font: {
                         family: theme.fontFamily,
-                        size: 11
+                        size: 12
                     }
                 }
             },
@@ -1287,7 +1615,7 @@ function buildAppleLineOptions({ maxXAxisTicks, yTickFormatter, tooltipTitle, to
                     padding: 10,
                     font: {
                         family: theme.fontFamily,
-                        size: 11
+                        size: 12
                     },
                     callback: (value) => yTickFormatter(value)
                 }
@@ -1297,25 +1625,11 @@ function buildAppleLineOptions({ maxXAxisTicks, yTickFormatter, tooltipTitle, to
 }
 
 function getChartTheme() {
-    const styles = getComputedStyle(document.documentElement);
-
     return {
-        fontFamily: styles.getPropertyValue("--font-family").trim() || "Inter, sans-serif",
-        axisColor: styles.getPropertyValue("--chart-axis").trim() || "rgba(156, 163, 175, 0.7)",
-        gridColor: styles.getPropertyValue("--chart-grid").trim() || "rgba(255, 255, 255, 0.08)"
+        fontFamily: themeColor("--font-family"),
+        axisColor: themeColor("--chart-axis"),
+        gridColor: themeColor("--chart-grid")
     };
-}
-
-function createChartGradient(chart, startColor, endColor) {
-    const { ctx, chartArea } = chart;
-    if (!chartArea) {
-        return endColor;
-    }
-
-    const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
-    gradient.addColorStop(0, startColor);
-    gradient.addColorStop(1, endColor);
-    return gradient;
 }
 
 function formatRoomLabel(room) {
@@ -1353,6 +1667,22 @@ function getLeaderboardRows(leaderboardPayload) {
     }
 
     return Array.isArray(leaderboard) ? leaderboard : Object.values(leaderboard);
+}
+
+function escapeHtml(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+// Class colors arrive in room data written by any room participant. Only a
+// plain hex color may reach a style attribute.
+function safeCssColor(value) {
+    const text = String(value ?? "").trim();
+    return /^#[0-9a-fA-F]{3,8}$/.test(text) ? text : "transparent";
 }
 
 function getPlayerLeaderboardEntry(payload) {
@@ -1516,6 +1846,13 @@ function formatSampleTime(value) {
     });
 }
 
+/** Lap times that count for pace: the plugin marks pit and start laps as excluded. */
+function paceLapSeconds(lapTimes) {
+    return Array.isArray(lapTimes)
+        ? lapTimes.filter(p => p?.excluded !== true).map(p => Number(p?.seconds)).filter(s => s > 0)
+        : [];
+}
+
 function calculateAverageSeconds(lapTimes) {
     if (!Array.isArray(lapTimes) || lapTimes.length === 0) {
         return 0;
@@ -1642,6 +1979,24 @@ function computePaceRankings(rows) {
     return map;
 }
 
+/**
+ * Cars within 1.5 s of the car directly ahead in their own class. Positions count per class,
+ * so P3 of one class says nothing about P2 of another. behind = the rows that chase, both = and the cars they chase.
+ */
+function findBattles(rows) {
+    const behind = new Set();
+    const both = new Set();
+    rows.forEach(s => {
+        const interval = parseGapSeconds(s.i);
+        if (interval === null || interval <= 0 || interval > 1.5) return;
+        const ahead = rows.find(r => r.cl === s.cl && Number(r.p) > 0 && Number(r.p) === Number(s.p) - 1);
+        if (!ahead) return;
+        behind.add(s);
+        both.add(s).add(ahead);
+    });
+    return { behind, both };
+}
+
 function renderLeaderboard(leaderboardArr, options = {}) {
     const isDeltaMode = options.isDeltaMode === true;
     const ownTeamName = String(options.ownTeamName || "").trim().toLowerCase();
@@ -1650,7 +2005,7 @@ function renderLeaderboard(leaderboardArr, options = {}) {
     const arrayData = getLeaderboardRows(leaderboardArr);
 
     if (!arrayData || arrayData.length === 0) {
-        uiTimingTbody.innerHTML = `<tr><td colspan="11" style="text-align: center; color: var(--text-secondary);">No live timing data available.</td></tr>`;
+        uiTimingTbody.innerHTML = `<tr class="table-empty"><td colspan="11">No live timing data available.</td></tr>`;
         return;
     }
 
@@ -1669,18 +2024,10 @@ function renderLeaderboard(leaderboardArr, options = {}) {
     }
     // -------------------------------------------------------------------
 
-    // Compute pace rankings for the Proj. column
+    // Compute pace rankings for the Pace Rank column
     const paceRankings = computePaceRankings(rows);
 
-    // Detect battles: cars within 1.5 s of the car directly ahead
-    const battleSet = new Set();
-    rows.forEach(s => {
-        const iNum = parseFloat(String(s.i || "").replace("+", ""));
-        if (Number.isFinite(iNum) && iNum > 0 && iNum <= 1.5) {
-            battleSet.add(String(s.p));
-            battleSet.add(String((parseInt(s.p) || 0) - 1));
-        }
-    });
+    const battles = findBattles(rows);
 
     let html = "";
     let prevClassColor = null;
@@ -1691,49 +2038,53 @@ function renderLeaderboard(leaderboardArr, options = {}) {
             const label = s.cn || "";
             html += `<tr class="class-group-separator">
                 <td colspan="11">
-                    <span class="class-group-dot" style="background:${s.cl || 'transparent'};"></span>
-                    <span class="class-group-name">${label}</span>
+                    <span class="class-group-dot" style="background:${safeCssColor(s.cl)};"></span>
+                    <span class="class-group-name">${escapeHtml(label)}</span>
                 </td></tr>`;
             prevClassColor = s.cl;
         }
 
         // Pit badge
         const rowClasses = [];
-        if (s.pit === 1) rowClasses.push("row-in-pit");
+        if (isInPit(s)) rowClasses.push("row-in-pit");
         if (isOwnTeamRow(s, ownTeamName)) rowClasses.push("row-own-team");
-        if (battleSet.has(String(s.p))) rowClasses.push("row-battle");
+        if (battles.both.has(s)) rowClasses.push("row-battle");
 
-        let pitText = s.pit === 1 ? `<span class="pill-badge pill-gray">PIT</span>` : (s.st || "0");
+        const tireName = String(s.t || "").trim();
+        const tireStint = Number(s.ts);
+        const tireStintBadge = Number.isFinite(tireStint) && tireStint > 1
+            ? `<sup class="tire-stint-badge" title="Stint ${tireStint} on these tires">${tireStint}</sup>`
+            : "";
+        const compound = /^d/i.test(tireName) ? "dry" : /^w/i.test(tireName) ? "wet" : "";
+        const tireMark = compound ? `<span class="tire-mark ${compound}"></span>` : "";
+        const tireText = tireName ? `${tireMark}<span>${escapeHtml(tireName)}</span>${tireStintBadge}&nbsp;` : "";
+        const tireLaps = s.tsl ?? s.st ?? "0";
+        const pitText = isInPit(s) ? `<span class="mark mark-pit"></span>Pit` : `${tireText}<span>${escapeHtml(tireLaps)}</span>`;
         const gapDisplay = isDeltaMode ? formatDeltaToBestDisplay(s.d) : (s.g || "-");
-        const iNum = parseFloat(String(s.i || "").replace("+", ""));
-        const isBattle = Number.isFinite(iNum) && iNum > 0 && iNum <= 1.5;
-        const intervalDisplay = isDeltaMode ? "" : (isBattle
-            ? `${s.i}&thinsp;<span class="battle-pill">⚔</span>`
-            : (s.i || "-"));
+        const intervalDisplay = isDeltaMode ? "" : (battles.behind.has(s)
+            ? `${escapeHtml(s.i)}&thinsp;<span class="battle-pill">Battle</span>`
+            : escapeHtml(s.i || "-"));
 
-        // In multiclass all-classes mode use a wider class bar for row identity
-        const barW = (isMulticlass && !classOnlyChecked) ? 6 : 4;
-        let classColorBar = s.cl ? `<div style="width: ${barW}px; height: 100%; position: absolute; left: 0; top: 0; background-color: ${s.cl}; border-radius: 2px;"></div>` : '';
+        const classColorBar = s.cl ? `<span class="class-bar" style="background:${safeCssColor(s.cl)};"></span>` : "";
 
-        // Gap sparkline (Gap ▲▼ column) and pace rank (Proj. column)
+        // Gap sparkline (gap trend column) and pace rank (Pace rank column)
         const driverKey = s.n || s.c || String(s.p);
         const isLeader = s.p === 1 || s.p === "1";
         const trendHtml = buildGapSparkline(driverKey, isLeader);
         const paceRank = paceRankings.get(driverKey);
-        const rankHtml = paceRank ? `<span style="color: var(--text-secondary); font-size: 0.85rem;">P${paceRank}</span>` : `<span style="color: var(--text-secondary);">--</span>`;
 
-        html += `<tr class="${rowClasses.join(" ")}" style="position: relative;">
-            <td style="font-weight: bold; position: relative;">${classColorBar}<span style="margin-left:10px;">${s.p || '-'}</span></td>
-            <td style="font-family: monospace; color: var(--text-secondary);">${s.c || '-'}</td>
-            <td style="font-weight: 600;">${s.n || 'Unknown'}</td>
-            <td style="font-family: monospace;">${gapDisplay}</td>
-            <td style="font-family: monospace; color: var(--text-secondary);">${intervalDisplay}</td>
-            <td style="text-align: center;">${rankHtml}</td>
-            <td style="text-align: center;">${trendHtml}</td>
-            <td style="font-family: monospace;">${formatLapDisplay(s.l)}</td>
-            <td style="font-family: monospace; color: var(--text-secondary);">${formatLapDisplay(s.a5)}</td>
-            <td style="font-family: monospace; color: var(--text-secondary);">${formatLapDisplay(s.b)}</td>
-            <td>${pitText}</td>
+        html += `<tr class="${rowClasses.join(" ")}">
+            <td class="cell-pos">${classColorBar}${escapeHtml(s.p || '-')}</td>
+            <td class="cell-car">${escapeHtml(s.c || '-')}</td>
+            <td class="cell-name" title="${escapeHtml(s.n || '')}">${escapeHtml(s.n || 'Unknown')}</td>
+            <td class="cell-gap number" data-label="${isDeltaMode ? "Delta" : "Gap"}">${escapeHtml(gapDisplay)}</td>
+            <td class="cell-int number" data-label="${isDeltaMode ? "" : "Int"}">${intervalDisplay}</td>
+            <td class="cell-proj number" data-label="Pace" title="Rank by 5-lap average pace">${paceRank ? `P${paceRank}` : "--"}</td>
+            <td class="cell-trend" data-label="Gap trend">${trendHtml}</td>
+            <td class="cell-last number" data-label="Last">${formatLapDisplay(s.l)}</td>
+            <td class="cell-avg number" data-label="5L avg">${formatLapDisplay(s.a5)}</td>
+            <td class="cell-best number" data-label="Best">${formatLapDisplay(s.b)}</td>
+            <td class="cell-tires">${pitText}</td>
         </tr>`;
     });
 
@@ -1748,7 +2099,8 @@ function isOwnTeamRow(row, ownTeamName = "") {
 
 /**
  * Renders the Driver Pace Comparison card.
- * Shows each driver's 5-lap avg deviation from the class average as a bar.
+ * Shows each driver's 5-lap avg deviation from the class median as a bar.
+ * Outliers stay listed but do not set the bar scale.
  */
 function renderDriverAverages(leaderboardPayload) {
     const rows = getLeaderboardRows(leaderboardPayload);
@@ -1761,7 +2113,7 @@ function renderDriverAverages(leaderboardPayload) {
     const playerRow = rows.find(s => s.me === true || s.me === 1);
     const playerClass = playerRow?.cl || null;
     const classRows = playerClass ? rows.filter(s => s.cl === playerClass) : rows;
-    const classLabel = playerRow?.cn || 'All Drivers';
+    const classLabel = playerRow?.cn || 'all drivers';
     const sourceRows = classRows.length >= 2 ? classRows : rows;
 
     // Parse 5-lap averages as seconds
@@ -1782,24 +2134,30 @@ function renderDriverAverages(leaderboardPayload) {
         return;
     }
 
-    const avg = parsed.reduce((sum, d) => sum + d.secs, 0) / parsed.length;
-    const maxDeviation = Math.max(...parsed.map(d => Math.abs(d.secs - avg)), 0.001);
+    const sorted = parsed.map(d => d.secs).sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    const median = sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+    const isFar = d => Math.abs(d.secs - median) > median * 0.05;
+    const hasTypicalCar = parsed.some(d => !isFar(d));   // else there is nothing to be an outlier from
+    const isOutlier = d => hasTypicalCar && isFar(d);
+    const maxDeviation = Math.max(...parsed.filter(d => !isOutlier(d)).map(d => Math.abs(d.secs - median)), 0.001);
     const barMaxPct = 100; // max bar fills its entire half at max deviation
 
-    let html = `<div class="driver-avg-section-header">5-Lap Avg — ${classLabel} — Class Avg: ${formatSecondsToLap(avg)}</div>`;
+    let html = `<div class="driver-avg-section-header">5-lap average, ${escapeHtml(classLabel)}. Class median ${formatSecondsToLap(median)}</div>
+        <div class="driver-avg-scale"><span>Driver</span><span><span>Faster</span><span>Slower</span></span><span>Seconds</span></div>`;
     parsed.forEach(d => {
-        const dev = d.secs - avg; // positive = slower, negative = faster
+        const dev = d.secs - median; // positive = slower, negative = faster
         const pct = Math.min(barMaxPct, (Math.abs(dev) / maxDeviation) * barMaxPct);
         const isFaster = dev < 0;
         const devSign = dev > 0 ? '+' : '';
-        const devStr = `${devSign}${dev.toFixed(3)}s`;
+        const devStr = `${devSign}${dev.toFixed(3)}`;
         const nameClass = d.isPlayer ? 'driver-avg-name is-player' : 'driver-avg-name';
         const positionLabel = d.classPosition !== null ? `P${d.classPosition}` : '--';
-        const leftFill  = isFaster ? `<div class="driver-avg-fill faster" style="width: ${pct}%"></div>` : '';
-        const rightFill = !isFaster ? `<div class="driver-avg-fill slower" style="width: ${pct}%"></div>` : '';
+        const leftFill  = isFaster ? `<div class="driver-avg-fill" style="width: ${pct}%"></div>` : '';
+        const rightFill = !isFaster ? `<div class="driver-avg-fill" style="width: ${pct}%"></div>` : '';
         html += `
-        <div class="driver-avg-row">
-            <div class="${nameClass}" title="${d.name}"><span class="driver-avg-position">${positionLabel}</span>${d.name}</div>
+        <div class="driver-avg-row${d.isPlayer ? " is-player" : ""}${isOutlier(d) ? ' outlier" title="Outlier: not used for the bar scale' : ""}">
+            <div class="${nameClass}" title="${escapeHtml(d.name)}"><span class="driver-avg-position">${positionLabel}</span>${escapeHtml(d.name)}</div>
             <div class="driver-avg-track">
                 <div class="driver-avg-half left-half">${leftFill}</div>
                 <div class="driver-avg-center-line"></div>
@@ -1861,46 +2219,51 @@ function renderTireStrategy(payload) {
     // Determine which compound is faster
     // dryDelta = time lost vs fastest if on dry (0 when dry IS fastest)
     // wetDelta = time lost vs fastest if on wet (0 when wet IS fastest)
-    const dryIsFaster = wetDelta > 0 && dryDelta <= wetDelta;
+    // -1 means the plugin has no data for that compound.
+    const hasBoth = dryDelta >= 0 && wetDelta >= 0;
+    const comparable = hasBoth && dryDelta !== wetDelta;
+    const dryIsFaster = comparable && dryDelta < wetDelta;
     const advantageSecs = Math.abs(dryDelta - wetDelta);
     const totalDrivers = dryCount + wetCount;
 
     // Badge row
     if (uiTireBadges) {
-        const fasterClass = dryIsFaster ? 'faster-dry' : 'faster-wet';
-        const fasterLabel = dryIsFaster ? 'DRY faster' : 'WET faster';
+        const fasterLabel = dryIsFaster ? 'Dry faster' : 'Wet faster';
         uiTireBadges.innerHTML =
-            `<span class="tire-compound-badge ${fasterClass}">${fasterLabel}</span>` +
-            `<span class="tire-compound-badge dry">${dryCount} on DRY</span>` +
-            `<span class="tire-compound-badge wet">${wetCount} on WET</span>`;
+            (comparable ? `<span class="tire-compound-badge faster">${fasterLabel}</span>` : "") +
+            `<span class="tire-compound-badge"><span class="tire-mark dry"></span>${escapeHtml(dryCount)} on dry</span>` +
+            `<span class="tire-compound-badge"><span class="tire-mark wet"></span>${escapeHtml(wetCount)} on wet</span>`;
     }
 
     // Advantage bar: fill is centered, extends left for dry advantage, right for wet
     // We use left% + width%: center = 50%, bar extends toward faster side
     const maxBarPct = 48;
-    const fillPct = totalDrivers > 0 ? Math.min(maxBarPct, (advantageSecs / Math.max(advantageSecs, 3)) * maxBarPct) : 0;
+    const fillPct = comparable && totalDrivers > 0 ? Math.min(maxBarPct, (advantageSecs / Math.max(advantageSecs, 3)) * maxBarPct) : 0;
+    [uiTireBarDry, uiTireBarFill].forEach(part => {
+        if (part?.parentElement) part.parentElement.style.display = comparable ? "" : "none";
+    });
     if (uiTireBarFill) {
         if (dryIsFaster) {
             // bar extends from center toward left (dry side)
             uiTireBarFill.style.left = `${50 - fillPct}%`;
             uiTireBarFill.style.width = `${fillPct}%`;
-            uiTireBarFill.style.backgroundColor = '#4fc3f7'; // blue = dry
+            uiTireBarFill.style.backgroundColor = "var(--tire-dry)";
         } else {
             // bar extends from center toward right (wet side)
             uiTireBarFill.style.left = '50%';
             uiTireBarFill.style.width = `${fillPct}%`;
-            uiTireBarFill.style.backgroundColor = '#81d4fa'; // teal = wet
+            uiTireBarFill.style.backgroundColor = "var(--tire-wet)";
         }
     }
 
     // Delta labels
-    const fmtDelta = v => v < 0 ? 'N/A' : `${v > 0 ? '+' : ''}${v.toFixed(3)}s`;
-    if (uiTireDryDelta) uiTireDryDelta.textContent = dryDelta > 0 ? `+${dryDelta.toFixed(3)}s` : '';
-    if (uiTireWetDelta) uiTireWetDelta.textContent = wetDelta > 0 ? `+${wetDelta.toFixed(3)}s` : '';
+    const fmtDelta = v => v < 0 ? 'N/A' : `${v > 0 ? '+' : ''}${v.toFixed(3)} s`;
+    if (uiTireDryDelta) uiTireDryDelta.textContent = comparable && dryDelta > 0 ? `+${dryDelta.toFixed(3)} s` : '';
+    if (uiTireWetDelta) uiTireWetDelta.textContent = comparable && wetDelta > 0 ? `+${wetDelta.toFixed(3)} s` : '';
     if (uiTireFasterLabel) {
-        uiTireFasterLabel.textContent = dryIsFaster
-            ? `DRY tires ${advantageSecs.toFixed(3)}s faster per lap`
-            : `WET tires ${advantageSecs.toFixed(3)}s faster per lap`;
+        uiTireFasterLabel.textContent = !comparable
+            ? (hasBoth ? "No pace difference" : "Not enough data to compare dry and wet")
+            : `${dryIsFaster ? "Dry" : "Wet"} tires ${advantageSecs.toFixed(3)} s faster per lap`;
     }
 
     // Stats
@@ -1931,11 +2294,11 @@ function updateBroadcastBar(payload) {
     const playerEntry = getPlayerLeaderboardEntry(payload);
     const timing = payload?.timing;
     const timingTimestampMs = parseTimestampMs(timing?.timestamp);
-    const timingIsFresh = timing ? isRecentData(timing.timestamp) : false;
+    const timingIsFresh = timing ? isNodeFresh("timing", timing) : false;
     bar.style.display = (timing || playerEntry) ? "flex" : "none";
 
     const bbPos = document.getElementById("bb-position");
-    if (bbPos && playerEntry?.p != null) {
+    if (bbPos && Number(playerEntry?.p) > 0) {
         bbPos.textContent = `P${playerEntry.p}`;
         bbPos.className = "bb-value" + (String(playerEntry.p) === "1" ? " bb-pos-leader" : "");
     }
@@ -1943,9 +2306,9 @@ function updateBroadcastBar(payload) {
     const bbTimeLabel = bbTime ? bbTime.closest(".bb-badge")?.querySelector(".bb-label") : null;
     if (bbTime && timing) {
         const totalLaps    = parseFloat(timing.totalLaps || 0);
-        const completedLaps = parseFloat(timing.completedLaps || 0);
-        const lapsLeft = resolveTimingLapsRemaining(timing, Number.isFinite(completedLaps) ? completedLaps : null);
-        const timeLeft     = parseDurationSeconds(timing.sessionTime) ?? null;
+        const lapsLeft = resolveTimingLapsRemaining(timing, toFiniteNumber(timing.completedLaps));
+        const timeLeft     = raceTimeLeftSeconds(timing);
+        const lapsLeftLabel = Math.ceil(lapsLeft) === 1 ? "Lap left" : "Laps left";
         const isLapBased   = totalLaps > 0 && lapsLeft !== null;
         const isTimeBased  = timeLeft !== null && timeLeft > 0;
 
@@ -1954,22 +2317,22 @@ function updateBroadcastBar(payload) {
             if (bbTimeLabel) bbTimeLabel.textContent = "Remaining";
         } else if (isLapBased && !isTimeBased) {
             // Pure lap race
-            bbTime.textContent = `${Math.max(0, Math.ceil(lapsLeft))} L`;
-            if (bbTimeLabel) bbTimeLabel.textContent = "Laps Left";
+            bbTime.textContent = `${Math.max(0, Math.ceil(lapsLeft))}`;
+            if (bbTimeLabel) bbTimeLabel.textContent = lapsLeftLabel;
         } else if (isLapBased && isTimeBased) {
             // Time + lap race — show whichever ends first (fewer laps remaining vs less time)
             const avgLap = lastKnownAvgLapSeconds > 0 ? lastKnownAvgLapSeconds : null;
             const timeEquivLaps = avgLap ? timeLeft / avgLap : null;
             if (timeEquivLaps !== null && timeEquivLaps < lapsLeft) {
-                bbTime.textContent = formatBroadcastTime(timing.sessionTime);
-                if (bbTimeLabel) bbTimeLabel.textContent = "Time Left";
+                bbTime.textContent = formatBroadcastTime(timeLeft);
+                if (bbTimeLabel) bbTimeLabel.textContent = "Time left";
             } else {
-                bbTime.textContent = `${Math.max(0, Math.ceil(lapsLeft))} L`;
-                if (bbTimeLabel) bbTimeLabel.textContent = "Laps Left";
+                bbTime.textContent = `${Math.max(0, Math.ceil(lapsLeft))}`;
+                if (bbTimeLabel) bbTimeLabel.textContent = lapsLeftLabel;
             }
-        } else if (isTimeBased) {
+        } else if (timeLeft !== null) {
             // Pure time race
-            bbTime.textContent = formatBroadcastTime(timing.sessionTime);
+            bbTime.textContent = formatBroadcastTime(timeLeft);
             if (bbTimeLabel) bbTimeLabel.textContent = "Remaining";
         }
     }
@@ -1977,11 +2340,10 @@ function updateBroadcastBar(payload) {
     const bbSessionType = document.getElementById("bb-session-type");
     if (bbSessionType && timing?.sessionTypeName) {
         const raw = String(timing.sessionTypeName).trim();
-        // Shorten common names
-        const abbr = { 'race': 'RACE', 'practice': 'PRAC', 'qualify': 'QUAL',
-                        'qualifying': 'QUAL', 'lone qualify': 'L-QUAL',
-                        'open practice': 'PRAC', 'warmup': 'WARM' };
-        bbSessionType.textContent = abbr[raw.toLowerCase()] || raw.toUpperCase();
+        const names = { 'race': 'Race', 'practice': 'Practice', 'qualify': 'Qualifying',
+                        'qualifying': 'Qualifying', 'lone qualify': 'Lone qualify',
+                        'open practice': 'Practice', 'warmup': 'Warmup' };
+        bbSessionType.textContent = names[raw.toLowerCase()] || raw;
     }
 
     const bbTrack = document.getElementById("bb-track-temp");
@@ -2001,12 +2363,12 @@ function updateBroadcastBar(payload) {
     }
     if (flagBits && flagBadge) {
         let flagText = null, flagClass = null;
-        if      (flagBits & IRFLAG_RED)         { flagText = "🔴 RED FLAG";          flagClass = "bb-flag-red"; }
-        else if (flagBits & IRFLAG_CAUTION_WAV) { flagText = "🟡 FCY";               flagClass = "bb-flag-yellow"; }
-        else if (flagBits & IRFLAG_CAUTION)     { flagText = "🟡 FULL COURSE YELLOW"; flagClass = "bb-flag-yellow"; }
-        else if (flagBits & IRFLAG_WHITE)        { flagText = "⬜ LAST LAP";          flagClass = "bb-flag-white"; }
-        else if (flagBits & IRFLAG_CHECKERED)    { flagText = "🏁 FINISH";            flagClass = "bb-flag-checkered"; }
-        else if (flagBits & IRFLAG_BLACK)        { flagText = "◼ BLACK FLAG";         flagClass = "bb-flag-black"; }
+        if      (flagBits & IRFLAG_RED)         { flagText = "Red flag";          flagClass = "bb-flag-red"; }
+        else if (flagBits & IRFLAG_CAUTION_WAV) { flagText = "FCY";               flagClass = "bb-flag-yellow"; }
+        else if (flagBits & IRFLAG_CAUTION)     { flagText = "Full course yellow"; flagClass = "bb-flag-yellow"; }
+        else if (flagBits & IRFLAG_WHITE)        { flagText = "Last lap";          flagClass = "bb-flag-white"; }
+        else if (flagBits & IRFLAG_CHECKERED)    { flagText = "Finish";            flagClass = "bb-flag-checkered"; }
+        else if (flagBits & IRFLAG_BLACK)        { flagText = "Black flag";         flagClass = "bb-flag-black"; }
         if (flagText) {
             flagBadge.textContent = flagText;
             flagBadge.classList.add(flagClass);
@@ -2104,8 +2466,8 @@ function buildGapSparkline(driverKey, isLeader) {
         return `${x},${y}`;
     }).join(" ");
     const delta = values[values.length - 1] - values[0];
-    const color = Math.abs(delta) < 0.5 ? "#9ca3af" : delta < 0 ? "#34c759" : "#ff3b30";
-    return `<span class="gap-sparkline-wrap" title="Gap ${delta >= 0 ? "+" : ""}${delta.toFixed(1)}s over ${pts.length} snapshots"><svg width="${W}" height="${H}" style="overflow:visible;vertical-align:middle;display:block;margin:auto;"><polyline points="${pointStr}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg></span>`;
+    const color = Math.abs(delta) < 0.5 ? "var(--text-secondary)" : delta < 0 ? "var(--better)" : "var(--worse)";
+    return `<span class="gap-sparkline-wrap" title="Gap ${delta >= 0 ? "+" : ""}${delta.toFixed(1)} s over ${pts.length} updates"><svg width="${W}" height="${H}"><polyline points="${pointStr}" fill="none" style="stroke:${color}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg></span>`;
 }
 
 // ================================================================
@@ -2115,9 +2477,9 @@ function renderPitWindowMap(rows, fuel, timing) {
     const card = document.getElementById("card-pit-window");
     const body = document.getElementById("ui-pit-window-body");
     if (!card || !body) return;
-    if (!isRecentData(timing?.timestamp) || !isRecentData(fuel?.timestamp)) { card.style.display = "none"; return; }
-    const fpl       = parseFloat(fuel?.fuelPerLap  || 0);
-    const maxLiters = parseFloat(fuel?.maxLiters   || 0);
+    if (!timing || !fuel || !isNodeFresh("timing", timing) || !isNodeFresh("fuel", fuel)) { card.style.display = "none"; return; }
+    const fpl       = toPositiveNumber(fuel?.fuelPerLap) || 0;
+    const maxLiters = usableTankLiters(fuel);
     if (!rows || rows.length === 0 || fpl <= 0 || maxLiters <= 0) { card.style.display = "none"; return; }
 
     const stintLen  = maxLiters / fpl;
@@ -2128,23 +2490,30 @@ function renderPitWindowMap(rows, fuel, timing) {
     if (classRows.length === 0) { card.style.display = "none"; return; }
 
     card.style.display = "flex";
-    let html = `<div class="pit-window-timeline"><div class="pit-window-axis"><span class="pit-window-now-label">NOW</span><span class="pit-window-horizon-label">+${horizon} laps</span></div>`;
+    const nextStop = resolveNextStop(fuel, timing);
+    let html = `<div class="pit-window-axis"><span><span>Now</span><span>+${horizon} laps</span></span></div>`;
     classRows.forEach(s => {
         const stintLaps = parseInt(s.st) || 0;
-        const lapsUntil = Math.max(0, stintLen - stintLaps);
-        const pct       = Math.min(97, (lapsUntil / horizon) * 100);
         const isPlayer  = s.me === true || s.me === 1;
-        const inPit     = s.pit === 1;
+        // 0 laps with a tire stint is a car that has just stopped; without one nothing is known about its stop.
+        const unknown   = !isPlayer && stintLaps <= 0 && !(Number(s.ts) > 0);
+        // Our car: the same stop as "Next pit lap". The others: a full tank at the last stop and our fuel per lap.
+        const lapsUntil = isPlayer ? nextStop.lapsToPit : Math.max(0, stintLen - stintLaps);
+        const pct       = Math.min(97, (lapsUntil / horizon) * 100);
+        const inPit     = isInPit(s);
         const urgency   = lapsUntil < 3 ? "pit-urgent" : lapsUntil < 8 ? "pit-soon" : "pit-normal";
-        const name      = (s.n || `#${s.c}`).substring(0, 18);
+        const name      = String(s.n || `#${s.c}`);
+        const flip      = pct > 80 ? " flip" : ""; // no room for the number on the right
         html += `<div class="pit-window-row${isPlayer ? " pit-window-player" : ""}">`+
-            `<div class="pit-window-name" title="${s.n || s.c}">${name}</div>`+
+            `<div class="pit-window-name" title="${escapeHtml(s.n || s.c)}">${escapeHtml(name)}</div>`+
             `<div class="pit-window-track">${inPit
-                ? `<div class="pit-window-pit-label">IN PIT</div>`
-                : `<div class="pit-window-marker ${urgency}" style="left:${pct.toFixed(1)}%"><div class="pit-window-marker-line"></div><div class="pit-window-marker-label">+${Math.round(lapsUntil)}</div></div>`
+                ? `<div class="pit-window-pit-label"><span class="mark mark-pit"></span>In pit</div>`
+                : unknown ? `<div class="pit-window-pit-label">Not available</div>`
+                : lapsUntil === null ? `<div class="pit-window-pit-label">${formatPitLap(nextStop)}</div>`
+                : `<div class="pit-window-marker ${urgency}${flip}" style="left:${pct.toFixed(1)}%">+${Math.round(lapsUntil)}</div>`
             }</div></div>`;
     });
-    body.innerHTML = html + `</div>`;
+    body.innerHTML = html;
 }
 
 // ================================================================
@@ -2154,24 +2523,21 @@ function renderStopsRemaining(fuel, timing) {
     const card = document.getElementById("card-stops-remaining");
     const body = document.getElementById("ui-stops-remaining-body");
     if (!card || !body) return;
-    const fpl       = parseFloat(fuel?.fuelPerLap    || 0);
-    const maxLiters = parseFloat(fuel?.maxLiters     || 0);
-    const curLiters = parseFloat(fuel?.currentLiters || 0);
-    const completed  = parseFloat(timing?.completedLaps || 0);
-    const lapsLeft = resolveTimingLapsRemaining(timing, Number.isFinite(completed) ? completed : null);
-    if (fpl <= 0 || maxLiters <= 0 || !isRecentData(timing?.timestamp) || !isRecentData(fuel?.timestamp) || lapsLeft === null) { card.style.display = "none"; return; }
+    const fpl       = toPositiveNumber(fuel?.fuelPerLap) || 0;
+    const maxLiters = usableTankLiters(fuel);
+    const curLiters = toFiniteNumber(fuel?.currentLiters);
+    const nextStop  = resolveNextStop(fuel, timing);
+    if (fpl <= 0 || maxLiters <= 0 || curLiters === null || !timing || !fuel
+        || !isNodeFresh("timing", timing) || !isNodeFresh("fuel", fuel) || nextStop.lapsLeft === null) { card.style.display = "none"; return; }
     card.style.display = "flex";
     const stintLen    = maxLiters / fpl;
-    const fuelLapsNow = curLiters / fpl;
-    const lapsAfterNow = Math.max(0, lapsLeft - fuelLapsNow);
-    const stopsNeeded  = Math.max(0, Math.ceil(lapsAfterNow / stintLen));
-    const nextPitLap   = completed + fuelLapsNow;
-    body.innerHTML = `<div class="stops-stat-grid">`+
-        `<div class="stops-stat"><div class="stops-stat-value big-stat">${stopsNeeded}</div><div class="stops-stat-label">Stops Remaining</div></div>`+
-        `<div class="stops-stat"><div class="stops-stat-value">${fuelLapsNow.toFixed(1)}</div><div class="stops-stat-label">Fuel Laps Left</div></div>`+
-        `<div class="stops-stat"><div class="stops-stat-value">${stintLen.toFixed(1)}</div><div class="stops-stat-label">Laps / Stint</div></div>`+
-        `<div class="stops-stat"><div class="stops-stat-value">L${Math.ceil(nextPitLap)}</div><div class="stops-stat-label">Next Pit Lap</div></div>`+
-        `</div>`;
+    const fuelLapsNow = nextStop.fuelLaps;
+    const figure = (label, value) => `<div><div class="kpi-label">${label}</div><div class="kpi-value">${value}</div></div>`;
+    body.innerHTML = `<div class="figures figures-glance">${
+        figure(nextStop.stops === 1 ? "Stop remaining" : "Stops remaining", nextStop.stops ?? "--")}${
+        figure("Next pit lap", formatPitLap(nextStop))}${
+        figure("Fuel laps left", fuelLapsNow.toFixed(1))}${
+        figure("Laps per stint", stintLen.toFixed(1))}</div>`;
 }
 
 // ================================================================
@@ -2182,35 +2548,56 @@ function updateStintHistory(playerStint) {
     const startLap = Number(playerStint.stintStartLap ?? -1);
     if (prevStintStartLap < 0) { prevStintStartLap = startLap; prevStintData = playerStint; return; }
     if (startLap !== prevStintStartLap && startLap > prevStintStartLap) {
-        const lapTimes = Array.isArray(prevStintData?.lapTimes)
-            ? prevStintData.lapTimes.map(p => Number(p?.seconds)).filter(s => s > 0)
+        const allLaps = Array.isArray(prevStintData?.lapTimes)
+            ? prevStintData.lapTimes.filter(p => Number(p?.seconds) > 0)
             : [];
-        if (lapTimes.length >= 2) {
-            const avgSecs  = lapTimes.reduce((a, b) => a + b, 0) / lapTimes.length;
-            const bestSecs = Math.min(...lapTimes);
-            stintHistory.push({ stintIdx: stintHistory.length + 1, driverName: prevStintData.driverName || "?", lapCount: lapTimes.length, avgSecs, bestSecs });
+        if (allLaps.length >= 2) {
+            const lapTimes = paceLapSeconds(allLaps);
+            const avgSecs  = lapTimes.length > 0 ? lapTimes.reduce((a, b) => a + b, 0) / lapTimes.length : 0;
+            const bestSecs = lapTimes.length > 0 ? Math.min(...lapTimes) : 0;
+            stintHistory.push({ stintIdx: stintHistory.length + 1, driverName: prevStintData.driverName || UNKNOWN_DRIVER, lapCount: allLaps.length, avgSecs, bestSecs });
         }
         prevStintStartLap = startLap;
     }
     prevStintData = playerStint;
 }
 
+/** Finished stints: plugin-written history when present, otherwise what this page saw. */
+function getStintRows() {
+    if (dbStints.length > 0) {
+        return dbStints
+            .map((s, idx) => ({
+                stintIdx: idx + 1,
+                driverName: s.driverName || UNKNOWN_DRIVER,
+                lapCount: Number(s.laps) || Number(s.timedLapCount) || 0,
+                avgSecs: toPositiveNumber(s.averageLapSeconds) || 0,
+                bestSecs: toPositiveNumber(s.bestLapSeconds) || 0,
+                outAt: parseTimestampMs(s.timestamp)
+            }));
+    }
+    return stintHistory;
+}
+
 function renderStintHeatmap() {
     const card = document.getElementById("card-stint-heatmap");
     const body = document.getElementById("ui-stint-heatmap-body");
     if (!card || !body) return;
-    if (stintHistory.length === 0) { card.style.display = "none"; return; }
+    const stintRows = getStintRows();
+    if (stintRows.length === 0) { card.style.display = "none"; return; }
     card.style.display = "flex";
-    const allAvg = stintHistory.map(s => s.avgSecs).filter(s => s > 0);
-    const minAvg = Math.min(...allAvg);
+    const allAvg = stintRows.map(s => s.avgSecs).filter(s => s > 0);
+    const minAvg = allAvg.length > 0 ? Math.min(...allAvg) : 0;
     const maxAvg = Math.max(...allAvg, minAvg + 0.001);
-    let html = `<table class="heatmap-table"><thead><tr><th>Stint</th><th>Driver</th><th>Laps</th><th>Avg Lap</th><th>Best Lap</th><th>Pace</th></tr></thead><tbody>`;
-    stintHistory.forEach(s => {
+    let html = `<table class="data-table stint-table"><thead><tr><th>Stint</th><th>Driver</th><th class="number">Laps</th><th class="number">Average lap</th><th class="number">Best lap</th><th>Pace</th></tr></thead><tbody>`;
+    const lapCell = secs => secs > 0 ? formatLapTime(secs) : "--";
+    stintRows.forEach(s => {
+        if (!(s.avgSecs > 0)) {
+            html += `<tr><td>S${s.stintIdx}</td><td class="cell-name">${escapeHtml(s.driverName)}</td><td class="number" data-label="Laps">${s.lapCount}</td><td class="number" data-label="Average lap">--</td><td class="number best-lap" data-label="Best lap">${lapCell(s.bestSecs)}</td><td class="cell-last-part"></td></tr>`;
+            return;
+        }
         const pct  = (s.avgSecs - minAvg) / (maxAvg - minAvg);
-        const r    = Math.round(pct * 210);
-        const g    = Math.round(200 - pct * 160);
         const bars = Math.round((1 - pct) * 80 + 20);
-        html += `<tr style="background:rgba(${r},${g},50,0.32);"><td style="font-weight:700;">S${s.stintIdx}</td><td style="font-weight:600;">${s.driverName}</td><td style="font-family:monospace;">${s.lapCount}</td><td style="font-family:monospace;">${formatLapTime(s.avgSecs)}</td><td style="font-family:monospace;color:var(--accent-green);">${formatLapTime(s.bestSecs)}</td><td class="heatmap-bar-cell"><div class="heatmap-pace-bar" style="width:${bars}%;background:rgba(${r},${g},50,0.75);"></div></td></tr>`;
+        html += `<tr class="heatmap-row" style="--pace:${(pct * 100).toFixed(1)}%;"><td>S${s.stintIdx}</td><td class="cell-name">${escapeHtml(s.driverName)}</td><td class="number" data-label="Laps">${s.lapCount}</td><td class="number" data-label="Average lap">${formatLapTime(s.avgSecs)}</td><td class="number best-lap" data-label="Best lap">${lapCell(s.bestSecs)}</td><td class="cell-last-part" data-label="Pace"><div class="heatmap-pace-bar" style="width:${bars}%;"></div></td></tr>`;
     });
     body.innerHTML = html + `</tbody></table>`;
 }
@@ -2220,8 +2607,8 @@ function renderStintHeatmap() {
 // ================================================================
 function updateDriverRotationLog(playerStint) {
     if (!playerStint) return;
-    const currentDriver = playerStint.driverName || "";
-    if (!currentDriver) return;
+    if (typeof playerStint.driverName !== "string") return;
+    const currentDriver = playerStint.driverName || UNKNOWN_DRIVER;
     if (!lastKnownStintDriver) {
         lastKnownStintDriver = currentDriver;
     } else if (currentDriver !== lastKnownStintDriver) {
@@ -2235,10 +2622,10 @@ function updateDriverRotationLog(playerStint) {
         });
         lastKnownStintDriver = currentDriver;
     }
-    const lapTimes = Array.isArray(playerStint.lapTimes)
-        ? playerStint.lapTimes.map(p => Number(p?.seconds)).filter(s => s > 0)
-        : [];
-    lastStintLapCountForLog = lapTimes.length;
+    const lapTimes = paceLapSeconds(playerStint.lapTimes);
+    lastStintLapCountForLog = Array.isArray(playerStint.lapTimes)
+        ? playerStint.lapTimes.filter(p => Number(p?.seconds) > 0).length
+        : 0;
     lastStintAvgSecsForLog  = lapTimes.length > 0 ? lapTimes.reduce((a, b) => a + b, 0) / lapTimes.length : 0;
     lastStintBestSecsForLog = lapTimes.length > 0 ? Math.min(...lapTimes) : 0;
 }
@@ -2247,11 +2634,21 @@ function renderDriverRotationLog() {
     const card = document.getElementById("card-rotation-log");
     const body = document.getElementById("ui-rotation-log-body");
     if (!card || !body) return;
-    if (driverRotationLog.length === 0) { card.style.display = "none"; return; }
+    const entries = dbStints.length > 0
+        ? getStintRows().map(s => ({
+            no: s.stintIdx,
+            driver: s.driverName,
+            lapCount: s.lapCount,
+            avgSecs: s.avgSecs,
+            bestSecs: s.bestSecs,
+            outAt: s.outAt ? new Date(s.outAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "--"
+        }))
+        : driverRotationLog;
+    if (entries.length === 0) { card.style.display = "none"; return; }
     card.style.display = "flex";
-    let html = `<table class="strategy-table"><thead><tr><th>Stint</th><th>Driver</th><th>Laps</th><th>Avg Lap</th><th>Best Lap</th><th>Out</th></tr></thead><tbody>`;
-    [...driverRotationLog].reverse().forEach(e => {
-        html += `<tr><td style="color:var(--text-secondary);">S${e.no}</td><td style="font-weight:600;">${e.driver}</td><td style="font-family:monospace;">${e.lapCount}</td><td style="font-family:monospace;">${e.avgSecs > 0 ? formatLapTime(e.avgSecs) : "--"}</td><td style="font-family:monospace;color:var(--accent-green);">${e.bestSecs > 0 ? formatLapTime(e.bestSecs) : "--"}</td><td style="color:var(--text-secondary);font-size:0.8rem;">${e.outAt}</td></tr>`;
+    let html = `<table class="data-table stint-table"><thead><tr><th>Stint</th><th>Driver</th><th class="number">Laps</th><th class="number">Average lap</th><th class="number">Best lap</th><th>Out</th></tr></thead><tbody>`;
+    [...entries].reverse().forEach(e => {
+        html += `<tr><td>S${e.no}</td><td class="cell-name">${escapeHtml(e.driver)}</td><td class="number" data-label="Laps">${e.lapCount}</td><td class="number" data-label="Average lap">${e.avgSecs > 0 ? formatLapTime(e.avgSecs) : "--"}</td><td class="number best-lap" data-label="Best lap">${e.bestSecs > 0 ? formatLapTime(e.bestSecs) : "--"}</td><td class="cell-last-part" data-label="Out">${escapeHtml(e.outAt)}</td></tr>`;
     });
     body.innerHTML = html + `</tbody></table>`;
 }

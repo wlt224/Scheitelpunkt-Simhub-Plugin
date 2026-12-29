@@ -5,48 +5,76 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Scheitelpunkt Cloud Telemetry</title>
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Styles -->
     <link rel="stylesheet" href="css/style.css">
 
 </head>
 
 <body>
+    <!-- Icons: one set of line drawings, in the colour of the text beside them -->
+    <svg class="icon-sheet" aria-hidden="true">
+        <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+        <symbol id="i-race" viewBox="0 0 24 24"><path d="M4 17a8.5 8.5 0 1 1 16 0M12 15l4-5"/><circle cx="12" cy="15" r="1.2"/></symbol>
+        <symbol id="i-plan" viewBox="0 0 24 24"><path d="M4 6h7M8 12h9M13 18h7"/></symbol>
+        <symbol id="i-timing" viewBox="0 0 24 24"><path d="M4 6h2M4 12h2M4 18h2M10 6h10M10 12h7M10 18h9"/></symbol>
+        <symbol id="i-driver" viewBox="0 0 24 24"><path d="M4 16v-3a8 8 0 0 1 16-1h-7a2 2 0 0 0-2 2v1a2 2 0 0 0 2 2h7v1a2 2 0 0 1-2 2H8a4 4 0 0 1-4-4z"/></symbol>
+        <symbol id="i-fuel" viewBox="0 0 24 24"><path d="M5 20V6a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v14M3.5 20h12M8 8h3M14 12h2a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V9l-3-3"/></symbol>
+        <symbol id="i-lap" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M10 2.5h4"/></symbol>
+        <symbol id="i-tire" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2"/></symbol>
+        <symbol id="i-time-left" viewBox="0 0 24 24"><path d="M7 3.5h10M7 20.5h10M8 3.5c0 5 8 6 8 8.5s-8 3.5-8 8.5M16 3.5c0 5-8 6-8 8.5s8 3.5 8 8.5"/></symbol>
+        <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+        <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+        <symbol id="i-finish" viewBox="0 0 24 24"><path d="M5 21V4h14v10H5M5 9h14M9.7 4v10M14.3 4v10"/></symbol>
+        <symbol id="i-repair" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 1 5-1l-2.5 2.5 1 2 2.5-.5a4.2 4.2 0 0 1-6 3L8 19a2 2 0 0 1-3-3l6.5-6.5a4 4 0 0 1 3-3z"/></symbol>
+    </svg>
+
     <div class="app-container">
+        <aside class="sidebar">
+            <div class="sidebar-head">
+                <button type="button" id="btn-sidebar" class="burger" aria-label="Names in the sidebar" aria-expanded="true" title="Names in the sidebar">
+                    <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
+                </button>
+                <div class="logo">Scheitelpunkt</div>
+            </div>
+            <!-- TAB NAVIGATION -->
+            <nav class="tab-navigation" aria-label="Pages">
+                <button type="button" id="tab-btn-strategy" class="tab-btn active" title="Race overview" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-race"/></svg><span>Race overview</span></button>
+                <button type="button" id="tab-btn-plan" class="tab-btn" title="Strategy"><svg class="icon" aria-hidden="true"><use href="#i-plan"/></svg><span>Strategy</span></button>
+                <button type="button" id="tab-btn-timing" class="tab-btn" title="Live timing"><svg class="icon" aria-hidden="true"><use href="#i-timing"/></svg><span>Live timing</span></button>
+            </nav>
+        </aside>
+
+        <div class="page">
         <header class="top-nav">
-            <div class="logo">
-                <span class="logo-icon">🏎️</span>
-                <h1>Scheitelpunkt <span>Team Data</span></h1>
+            <h1 id="page-title">Race overview</h1>
+            <div id="ui-driver-plugin-warning" class="driver-plugin-warning" role="status" style="display: none;">
+                <span class="mark mark-attention"></span>
+                <span>The current driver may not have the Scheitelpunkt plugin running. Some live data may be inaccurate.</span>
             </div>
             <div class="connection-status" id="connection-status">
-                <span class="status-dot disconnected"></span>
-                <span class="status-text">Disconnected</span>
+                <div class="connection-line">
+                    <span class="status-dot disconnected"></span>
+                    <span class="status-text">Disconnected</span>
+                </div>
+                <div class="last-update" id="ui-last-update">Last sync: never</div>
             </div>
         </header>
 
-        <div id="ui-driver-plugin-warning" class="driver-plugin-warning" role="status" style="display: none;">
-            <span class="driver-plugin-warning-icon">⚠️</span>
-            <span>The current driver may not have the Scheitelpunkt plugin running. Some live data may be inaccurate.</span>
-        </div>
-
         <!-- Initial Setup Overlay (visible when no URL params provided) -->
         <div id="setup-overlay" class="overlay hidden">
-            <div class="overlay-card glass-panel">
-                <h2>Connect to Telemetry</h2>
-                <p>Please enter your Firebase connection details and Room ID to view live data.</p>
+            <div class="card overlay-card" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+                <div class="card-header"><h3 id="setup-title">Connect to telemetry</h3></div>
+                <p>Enter your Firebase connection details and the room ID to see live data.</p>
                 <div class="form-group">
-                    <label for="db-url">Firebase Database URL</label>
+                    <label for="db-url">Firebase database URL</label>
                     <input type="text" id="db-url" placeholder="https://[project].firebasedatabase.app (trailing / optional)">
                 </div>
                 <div class="form-group">
-                    <label for="api-key">Firebase Web API Key</label>
+                    <label for="api-key">Firebase web API key</label>
                     <input type="password" id="api-key" placeholder="AIzaSy...">
                 </div>
                 <div class="form-group">
-                    <label for="sheet-url">Google Sheet CSV URL (Optional Strategy)</label>
+                    <label for="sheet-url">Google Sheet CSV URL (optional, for the strategy plan)</label>
                     <input type="url" id="sheet-url"
                         placeholder="https://docs.google.com/spreadsheets/.../export?format=csv">
                 </div>
@@ -54,7 +82,8 @@
                     <label for="input-room-id">Room ID</label>
                     <input type="text" id="input-room-id" placeholder="iracing_123456_team_789">
                 </div>
-                <button id="btn-connect" class="primary-btn">Connect &amp; Start Event</button>
+                <p id="setup-message" class="setup-message" role="alert"></p>
+                <button id="btn-connect" class="primary-btn">Connect</button>
             </div>
         </div>
 
@@ -62,33 +91,33 @@
         <div id="broadcast-bar" class="broadcast-bar" style="display:none;">
             <div class="bb-left">
                 <div class="bb-badge">
-                    <span class="bb-label">Cls Pos</span>
+                    <span class="bb-label">Class position</span>
                     <span class="bb-value" id="bb-position">P--</span>
                 </div>
-                <div class="bb-separator"></div>
                 <div class="bb-badge">
                     <span class="bb-label">Session</span>
                     <span class="bb-value" id="bb-session-type">--</span>
                 </div>
-                <div class="bb-separator"></div>
                 <div class="bb-badge">
                     <span class="bb-label">Remaining</span>
                     <span class="bb-value" id="bb-session-time">--:--</span>
                 </div>
             </div>
             <div class="bb-center">
-                <span class="bb-flag-badge" id="bb-flag-badge"></span>
+                <span class="bb-flag-badge" id="bb-flag-badge" role="status"></span>
                 <span class="bb-repair-badge" id="bb-repair-badge">
-                    <span>🔧 Repair</span>
+                    <svg class="icon" role="img" aria-label="Repair"><use href="#i-repair"/></svg>
+                    <span class="bb-repair-word">Repair</span>
                     <span class="bb-repair-countdown" id="bb-repair-countdown">0:00</span>
                 </span>
             </div>
             <div class="bb-right">
-                <div class="bb-badge bb-weather">
-                    <span class="bb-weather-icon">Track</span>
+                <div class="bb-badge">
+                    <span class="bb-label">Track</span>
                     <span class="bb-value" id="bb-track-temp">--°</span>
-                    <span class="bb-weather-sep"> · </span>
-                    <span class="bb-weather-icon">Air</span>
+                </div>
+                <div class="bb-badge">
+                    <span class="bb-label">Air</span>
                     <span class="bb-value" id="bb-air-temp">--°</span>
                 </div>
             </div>
@@ -96,33 +125,81 @@
             <div class="bb-progress-row" id="bb-progress-row" style="display:none;">
                 <div class="bb-progress-track">
                     <div class="bb-progress-fill" id="ui-timeline-progress"></div>
-                    <div class="bb-progress-car" id="ui-timeline-car">🏎️</div>
                     <div id="ui-pit-markers"></div>
-                    <div class="bb-progress-finish">🏁</div>
+                    <div class="bb-progress-car" id="ui-timeline-car"></div>
+                    <svg class="icon bb-progress-finish" aria-hidden="true"><use href="#i-finish"/></svg>
                 </div>
                 <div class="bb-progress-labels">
-                    <span>Lap <span id="ui-stint-current-lap">0</span></span>
+                    <span>Lap <span id="ui-stint-current-lap">--</span></span>
                     <span class="bb-progress-laps-left" id="ui-laps-remaining" style="display:none;"></span>
-                    <span id="ui-splash-badge" class="splash-badge" style="display:none;"></span>
-                    <span>Total Laps <span id="ui-stint-total-laps">--</span></span>
+                    <span id="ui-splash-badge" class="splash-badge" title="Splash and dash: the last short stop" style="display:none;"></span>
+                    <span>Total laps <span id="ui-stint-total-laps">--</span></span>
                 </div>
             </div>
         </div>
 
-        <!-- TAB NAVIGATION -->
-        <div class="tab-navigation">
-            <button id="tab-btn-strategy" class="tab-btn active">Race Overview</button>
-            <button id="tab-btn-plan" class="tab-btn">Strategy</button>
-            <button id="tab-btn-timing" class="tab-btn">Live Timing</button>
-        </div>
-
-        <!-- STRATEGY VIEW -->
+        <!-- RACE OVERVIEW -->
         <div id="view-strategy">
-            <main class="dashboard-grid">
-                <!-- Driver Info Card -->
-                <section class="card glass-panel span-2">
+            <main class="overview-grid">
+                <!-- Leading card: fuel and the next stop -->
+                <section class="card kind-fuel">
                     <div class="card-header">
-                        <h3>Current Driver</h3>
+                        <h3><svg class="icon" aria-hidden="true"><use href="#i-fuel"/></svg>Fuel and next stop</h3>
+                        <span class="fuel-source-chip" id="ui-fuel-source-chip" style="display: none;"></span>
+                    </div>
+                    <div class="figures figures-glance">
+                        <div class="kpi-box">
+                            <div class="kpi-label" title="The last lap to come in before the fuel runs out">Pit lap</div>
+                            <div class="kpi-value" id="ui-fuel-pit-lap">--</div>
+                        </div>
+                        <div class="kpi-box">
+                            <div class="kpi-label">Laps remain</div>
+                            <div class="kpi-value" id="ui-fuel-laps-remain">--</div>
+                        </div>
+                        <div class="kpi-box">
+                            <div class="kpi-label">Stint time left</div>
+                            <div class="kpi-value" id="ui-fuel-stint-time-remain">--</div>
+                        </div>
+                        <div class="kpi-box">
+                            <div class="kpi-label">Fuel remaining</div>
+                            <div class="kpi-value"><span id="ui-fuel-liters">--</span><span class="unit">L</span></div>
+                        </div>
+                    </div>
+                    <div class="progress-bar-container">
+                        <div class="progress-bar" id="ui-fuel-bar" style="width: 0%;"></div>
+                    </div>
+                    <div class="fuel-line">
+                        <span class="fuel-level" id="ui-fuel-level" hidden><span class="mark mark-attention"></span><span id="ui-fuel-level-text"></span></span>
+                        <div class="fuel-per-lap">
+                            <div class="kpi-label">Per lap (L)</div>
+                            <div class="kpi-value" id="ui-fuel-per-lap">--</div>
+                        </div>
+                    </div>
+                    <div class="fuel-chart-shell">
+                        <!-- Shown only after 60 s with no fuel payload (driver lacks plugin / sharing off) -->
+                        <div id="ui-fuel-no-data" class="fuel-no-data-notice" role="status" style="display: none;">
+                            <span class="mark mark-attention"></span>
+                            <span>No fuel data. The driver may not have the plugin active, or cloud sharing is off.</span>
+                        </div>
+                        <div class="fuel-chart-empty" id="ui-fuel-chart-empty">
+                            Waiting for fuel samples
+                        </div>
+                        <canvas class="fuel-chart-canvas" id="ui-fuel-chart-canvas" role="img" aria-label="Fuel level per lap and forecast to the pit stop"></canvas>
+                    </div>
+                    <div class="fuel-chart-foot">
+                        <div class="chart-legend fuel-chart-legend" id="ui-fuel-chart-legend">
+                            <span class="legend-item"><span class="legend-line"></span>Fuel level</span>
+                            <span class="legend-item"><span class="legend-line forecast"></span>Forecast</span>
+                            <span class="legend-item"><span class="legend-pit"></span>Pit stop</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Driver, and the cars ahead and behind -->
+                <section class="card kind-driver">
+                    <div class="card-header">
+                        <h3><svg class="icon" aria-hidden="true"><use href="#i-driver"/></svg>Current driver</h3>
+                        <span class="driving-now-badge" id="ui-driving-now" style="display: none;">Driving now</span>
                     </div>
                     <div class="driver-profile">
                         <div class="driver-info">
@@ -131,295 +208,208 @@
                         </div>
                         <div class="driver-position-badge" id="ui-driver-position">P--</div>
                     </div>
-                    <div class="driver-race-kpis">
-                        <!-- Row 1: summary stats -->
-                        <div class="driver-summary-row">
-                            <div class="driver-summary-item">
-                                <span class="driver-summary-label">Gap to Leader</span>
-                                <span class="driver-summary-value" id="ui-driver-gap">--</span>
-                            </div>
-                            <div class="driver-summary-item">
-                                <span class="driver-summary-label">Stint Laps</span>
-                                <span class="driver-summary-value" id="ui-driver-stint-laps">--</span>
-                            </div>
+                    <div class="driver-summary-row">
+                        <div class="driver-summary-item">
+                            <span class="driver-summary-label">Gap to leader</span>
+                            <span class="driver-summary-value" id="ui-driver-gap">--</span>
                         </div>
-                        <!-- Row 2: car ahead -->
-                        <div class="rival-row">
-                            <span class="rival-arrow rival-arrow--ahead">&#9650;</span>
-                            <div class="rival-row-body">
-                                <div class="rival-row-info">
-                                    <span class="rival-row-label">CAR AHEAD</span>
-                                    <span class="rival-row-name" id="ui-ahead-name">--</span>
-                                </div>
-                                <div class="rival-row-numbers">
-                                    <div class="rival-row-number-item">
-                                        <span class="rival-number-label">Interval</span>
-                                        <span class="rival-row-interval" id="ui-ahead-interval">--</span>
-                                    </div>
-                                    <div class="rival-row-number-item">
-                                        <span class="rival-number-label">Gap to Leader</span>
-                                        <span class="rival-row-gap" id="ui-ahead-gap">--</span>
-                                    </div>
-                                </div>
-                                <div class="rival-row-pace" id="ui-ahead-pace"></div>
-                            </div>
+                        <div class="driver-summary-item">
+                            <span class="driver-summary-label">Stint laps</span>
+                            <span class="driver-summary-value" id="ui-driver-stint-laps">--</span>
                         </div>
-                        <!-- Row 3: car behind -->
-                        <div class="rival-row">
-                            <span class="rival-arrow rival-arrow--behind">&#9660;</span>
-                            <div class="rival-row-body">
-                                <div class="rival-row-info">
-                                    <span class="rival-row-label">CAR BEHIND</span>
-                                    <span class="rival-row-name" id="ui-behind-name">--</span>
-                                </div>
-                                <div class="rival-row-numbers">
-                                    <div class="rival-row-number-item">
-                                        <span class="rival-number-label">Interval</span>
-                                        <span class="rival-row-interval" id="ui-behind-interval">--</span>
-                                    </div>
-                                    <div class="rival-row-number-item">
-                                        <span class="rival-number-label">Gap to Leader</span>
-                                        <span class="rival-row-gap" id="ui-behind-gap">--</span>
-                                    </div>
-                                </div>
-                                <div class="rival-row-pace" id="ui-behind-pace"></div>
-                            </div>
+                    </div>
+                    <div class="rival-row">
+                        <div>
+                            <span class="rival-row-label"><svg class="icon icon-small" aria-hidden="true"><use href="#i-up"/></svg>Car ahead</span>
+                            <span class="rival-row-name" id="ui-ahead-name">--</span>
                         </div>
+                        <div class="rival-row-number-item">
+                            <span class="rival-number-label">Interval</span>
+                            <span class="rival-row-interval" id="ui-ahead-interval">--</span>
+                        </div>
+                        <div class="rival-row-number-item">
+                            <span class="rival-number-label">Gap to leader</span>
+                            <span class="rival-row-gap" id="ui-ahead-gap">--</span>
+                        </div>
+                        <div class="rival-row-pace" id="ui-ahead-pace"></div>
+                    </div>
+                    <div class="rival-row">
+                        <div>
+                            <span class="rival-row-label"><svg class="icon icon-small" aria-hidden="true"><use href="#i-down"/></svg>Car behind</span>
+                            <span class="rival-row-name" id="ui-behind-name">--</span>
+                        </div>
+                        <div class="rival-row-number-item">
+                            <span class="rival-number-label">Interval</span>
+                            <span class="rival-row-interval" id="ui-behind-interval">--</span>
+                        </div>
+                        <div class="rival-row-number-item">
+                            <span class="rival-number-label">Gap to leader</span>
+                            <span class="rival-row-gap" id="ui-behind-gap">--</span>
+                        </div>
+                        <div class="rival-row-pace" id="ui-behind-pace"></div>
                     </div>
                 </section>
 
-                <!-- Fuel Status Card -->
-                <section class="card glass-panel highlight-card">
-                    <div class="card-header" style="display: flex; align-items: flex-start; justify-content: space-between;">
-                        <h3>Fuel Status</h3>
-                        <div class="fuel-chart-legend" id="ui-fuel-chart-legend">
-                            <span class="legend-item"><span class="legend-line green"></span>Fuel Level</span>
-                            <span class="legend-item"><span class="legend-line orange-dash"></span>Forecast</span>
-                            <span class="legend-item"><span class="legend-pit-icon">&#9679;</span>&thinsp;Pit Stop</span>
-                        </div>
-                    </div>
-                    <div class="kpi-group row">
-                        <div class="kpi-box main-kpi">
-                            <div class="kpi-value"><span id="ui-fuel-liters">0.0</span><span class="unit">L</span></div>
-                            <div class="kpi-label">Remaining</div>
-                        </div>
-                    </div>
-                    <div class="progress-bar-container">
-                        <div class="progress-bar" id="ui-fuel-bar" style="width: 0%;"></div>
-                    </div>
-                    <!-- Shown only after 60 s with no fuel payload (driver lacks plugin / sharing off) -->
-                    <div id="ui-fuel-no-data" class="fuel-no-data-notice" style="display: none;">
-                        <span class="fuel-no-data-icon">⚠️</span>
-                        <span>No fuel data — driver may not have the plugin active or cloud sharing is disabled.</span>
-                    </div>
-                    <div class="fuel-chart-shell">
-                        <div class="fuel-chart-empty" id="ui-fuel-chart-empty">
-                            Waiting for fuel samples...
-                        </div>
-                        <canvas class="fuel-chart-canvas" id="ui-fuel-chart-canvas"></canvas>
-                    </div>
-                    <div class="kpi-group grid-2x2">
-                        <div class="kpi-box">
-                            <div class="kpi-value" id="ui-fuel-per-lap">0.00</div>
-                            <div class="kpi-label">Per Lap (L)</div>
-                        </div>
-                        <div class="kpi-box">
-                            <div class="kpi-value" id="ui-fuel-laps-remain">0.0</div>
-                            <div class="kpi-label">Laps Remain</div>
-                        </div>
-                        <div class="kpi-box">
-                            <div class="kpi-value" id="ui-fuel-pit-lap">--</div>
-                            <div class="kpi-label">Pit Lap</div>
-                        </div>
-                        <div class="kpi-box">
-                            <div class="kpi-value stint-time-value" id="ui-fuel-stint-time-remain">--</div>
-                            <div class="kpi-label">Stint Time Left</div>
-                        </div>
-                    </div>
-                </section>
+                <!-- Lap times and session: one card per key number -->
+                <div class="tiles overview-wide">
+                    <section class="card tile kpi-box kind-lap">
+                        <div class="kpi-label"><svg class="icon" aria-hidden="true"><use href="#i-lap"/></svg>Last lap</div>
+                        <div class="kpi-value" id="ui-current-lap-time">--:--.--</div>
+                    </section>
+                    <section class="card tile kpi-box kind-lap">
+                        <div class="kpi-label"><svg class="icon" aria-hidden="true"><use href="#i-lap"/></svg>Best lap</div>
+                        <div class="kpi-value" id="ui-best-lap-time">--:--.--</div>
+                    </section>
+                    <section class="card tile kpi-box kind-lap">
+                        <div class="kpi-label"><svg class="icon" aria-hidden="true"><use href="#i-lap"/></svg>Laps completed</div>
+                        <div class="kpi-value" id="ui-completed-laps">--</div>
+                    </section>
+                    <section class="card tile kpi-box">
+                        <div class="kpi-label"><svg class="icon" aria-hidden="true"><use href="#i-time-left"/></svg>Session time left</div>
+                        <div class="kpi-value" id="ui-session-time">--:--:--</div>
+                        <div class="session-subtext"><span id="ui-session-elapsed">--:--:--</span> of <span id="ui-session-total">--:--:--</span> driven</div>
+                    </section>
+                </div>
 
-                <!-- Timing Card -->
-                <section class="card glass-panel">
+                <!-- Driver Pace Comparison (averages vs team) -->
+                <section class="card kind-lap overview-wide" id="card-driver-averages" style="display: none;">
                     <div class="card-header">
-                        <h3>Live Timing</h3>
-                    </div>
-                    <div class="kpi-group">
-                        <div class="kpi-box">
-                            <div class="kpi-value timing-text" id="ui-current-lap-time">--:--.--</div>
-                            <div class="kpi-label">Last Lap</div>
-                        </div>
-                        <div class="kpi-box">
-                            <div class="kpi-value timing-text highlight-text" id="ui-best-lap-time">--:--.--</div>
-                            <div class="kpi-label">Best Lap</div>
-                        </div>
-                        <div class="kpi-box">
-                            <div class="kpi-value" id="ui-completed-laps">0</div>
-                            <div class="kpi-label">Laps Completed</div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Session Info Card -->
-                <section class="card glass-panel span-2">
-                    <div class="card-header">
-                        <h3>Session Time</h3>
-                    </div>
-                    <div class="session-timer">
-                        <div class="session-subtext"><span id="ui-session-elapsed">--:--:--</span> / <span id="ui-session-total">--:--:--</span></div>
-                        <div class="time-remain" id="ui-session-time">--:--:--</div>
-                        <div class="session-subtext">remaining</div>
-                    </div>
-                    <div class="last-update" id="ui-last-update">
-                        Last sync: Never
-                    </div>
-                </section>
-
-            </main>
-
-            <main class="dashboard-grid" style="margin-top: 1.5rem;">
-
-            <!-- Driver Pace Comparison (averages vs team) -->
-            <main class="dashboard-grid" style="margin-top: 1.5rem;">
-                <section class="card glass-panel span-2" id="card-driver-averages" style="display: none;">
-                    <div class="card-header">
-                        <h3>Driver Pace Comparison</h3>
+                        <h3><svg class="icon" aria-hidden="true"><use href="#i-lap"/></svg>Driver pace comparison</h3>
                     </div>
                     <div id="ui-driver-averages-body" class="driver-averages-body">
                         <!-- Injected via JS -->
                     </div>
                 </section>
-            </main>
 
-            <!-- Mixed-condition Tire Strategy -->
-            <main class="dashboard-grid" style="margin-top: 1.5rem;">
-                <section class="card glass-panel span-2" id="card-tire-strategy" style="display: none;">
+                <!-- Mixed-condition Tire Strategy -->
+                <section class="card kind-tire overview-wide" id="card-tire-strategy" style="display: none;">
                     <div class="card-header">
                         <div>
-                            <h3>Mixed Conditions — Tire Strategy</h3>
+                            <h3><svg class="icon" aria-hidden="true"><use href="#i-tire"/></svg>Tire strategy in mixed conditions</h3>
                             <div class="card-subtitle" id="ui-tire-strategy-subtitle">Comparing dry vs wet tire performance in class</div>
                         </div>
                         <div class="tire-badge-row" id="ui-tire-badges">
                             <!-- Injected via JS -->
                         </div>
                     </div>
-                    <div class="tire-strategy-body">
-                        <div class="tire-advantage-section">
-                            <div class="tire-advantage-label" id="ui-tire-faster-label">Faster compound</div>
-                            <div class="tire-advantage-bar-shell">
-                                <div class="tire-advantage-bar-left" id="ui-tire-bar-dry">
-                                    <span class="tire-bar-compound">DRY</span>
-                                    <span class="tire-bar-delta" id="ui-tire-dry-delta"></span>
-                                </div>
-                                <div class="tire-advantage-bar-center">0</div>
-                                <div class="tire-advantage-bar-right" id="ui-tire-bar-wet">
-                                    <span class="tire-bar-delta" id="ui-tire-wet-delta"></span>
-                                    <span class="tire-bar-compound">WET</span>
-                                </div>
-                            </div>
-                            <div class="tire-advantage-bar-track">
-                                <div class="tire-advantage-bar-fill" id="ui-tire-bar-fill"></div>
-                            </div>
+                    <div class="tire-advantage-label" id="ui-tire-faster-label">Faster compound</div>
+                    <div class="tire-advantage-bar-shell">
+                        <div class="tire-advantage-bar-left" id="ui-tire-bar-dry">
+                            <span class="tire-mark dry"></span><span>Dry</span>
+                            <span class="tire-bar-delta" id="ui-tire-dry-delta"></span>
                         </div>
-                        <div class="tire-stats-row">
-                            <div class="tire-stat-box">
-                                <div class="tire-stat-label">Crossover Time</div>
-                                <div class="tire-stat-value" id="ui-tire-crossover">--</div>
-                            </div>
-                            <div class="tire-stat-box">
-                                <div class="tire-stat-label">Drivers on DRY</div>
-                                <div class="tire-stat-value" id="ui-tire-dry-count">--</div>
-                            </div>
-                            <div class="tire-stat-box">
-                                <div class="tire-stat-label">Drivers on WET</div>
-                                <div class="tire-stat-value" id="ui-tire-wet-count">--</div>
-                            </div>
-                            <div class="tire-stat-box">
-                                <div class="tire-stat-label">Avg Δ DRY</div>
-                                <div class="tire-stat-value" id="ui-tire-avg-dry">--</div>
-                            </div>
-                            <div class="tire-stat-box">
-                                <div class="tire-stat-label">Avg Δ WET</div>
-                                <div class="tire-stat-value" id="ui-tire-avg-wet">--</div>
-                            </div>
+                        <div class="tire-advantage-bar-center">0</div>
+                        <div class="tire-advantage-bar-right" id="ui-tire-bar-wet">
+                            <span class="tire-bar-delta" id="ui-tire-wet-delta"></span>
+                            <span class="tire-mark wet"></span><span>Wet</span>
+                        </div>
+                    </div>
+                    <div class="tire-advantage-bar-track">
+                        <div class="tire-advantage-bar-fill" id="ui-tire-bar-fill"></div>
+                    </div>
+                    <div class="tire-stats-row">
+                        <div>
+                            <div class="tire-stat-label">Crossover time</div>
+                            <div class="tire-stat-value" id="ui-tire-crossover">--</div>
+                        </div>
+                        <div>
+                            <div class="tire-stat-label">Drivers on dry</div>
+                            <div class="tire-stat-value" id="ui-tire-dry-count">--</div>
+                        </div>
+                        <div>
+                            <div class="tire-stat-label">Drivers on wet</div>
+                            <div class="tire-stat-value" id="ui-tire-wet-count">--</div>
+                        </div>
+                        <div>
+                            <div class="tire-stat-label">Average delta dry</div>
+                            <div class="tire-stat-value" id="ui-tire-avg-dry">--</div>
+                        </div>
+                        <div>
+                            <div class="tire-stat-label">Average delta wet</div>
+                            <div class="tire-stat-value" id="ui-tire-avg-wet">--</div>
                         </div>
                     </div>
                 </section>
             </main>
         </div> <!-- End of view-strategy -->
 
-        <!-- STRATEGY / PLAN VIEW -->
-        <div id="view-plan" style="display: none; margin-top: 1rem;">
-            <main class="dashboard-grid" style="margin-top: 1.5rem;">
-                <section class="card glass-panel" id="card-stops-remaining" style="display: none;">
+        <!-- STRATEGY -->
+        <div id="view-plan" style="display: none;">
+            <main class="page-stack">
+                <!-- Leading card -->
+                <section class="card kind-fuel" id="card-stops-remaining" style="display: none;">
                     <div class="card-header">
-                        <h3>Stops Remaining</h3>
+                        <h3><svg class="icon" aria-hidden="true"><use href="#i-fuel"/></svg>Stops remaining</h3>
                     </div>
-                    <div id="ui-stops-remaining-body" class="stops-remaining-body"></div>
+                    <div id="ui-stops-remaining-body"></div>
                 </section>
-                <section class="card glass-panel" id="card-pit-window" style="display: none;">
+
+                <section class="card kind-fuel" id="card-pit-window" style="display: none;">
                     <div class="card-header">
                         <div>
-                            <h3>Pit Window Map</h3>
-                            <div class="card-subtitle">Next predicted stop — class cars</div>
+                            <h3><svg class="icon" aria-hidden="true"><use href="#i-fuel"/></svg>Pit window</h3>
+                            <div class="card-subtitle">Our car from its fuel, the others estimated from a full tank</div>
+                        </div>
+                        <div class="pit-window-legend">
+                            <span class="legend-item"><span class="pit-window-key pit-soon"></span>Under 8 laps</span>
+                            <span class="legend-item"><span class="pit-window-key pit-urgent"></span>Under 3 laps</span>
                         </div>
                     </div>
-                    <div id="ui-pit-window-body" class="pit-window-body"></div>
+                    <div id="ui-pit-window-body"></div>
                 </section>
-            </main>
 
-            <main class="dashboard-grid" style="margin-top: 1.5rem;">
-                <section class="card glass-panel span-2" id="card-stint-chart" style="display: none;">
-                    <div class="card-header stint-chart-header">
+                <section class="card kind-lap" id="card-stint-chart" style="display: none;">
+                    <div class="card-header">
                         <div>
-                            <h3>Current Stint Pace</h3>
+                            <h3><svg class="icon" aria-hidden="true"><use href="#i-lap"/></svg>Current stint pace</h3>
                             <div class="card-subtitle" id="ui-stint-chart-driver">Player car</div>
                         </div>
-                        <div class="stint-chart-stats">
-                            <div class="stint-chart-stat">
-                                <span class="stint-chart-stat-label">Avg</span>
-                                <span class="stint-chart-stat-value" id="ui-stint-average">--:--.--</span>
-                            </div>
-                            <div class="stint-chart-stat">
-                                <span class="stint-chart-stat-label">Best</span>
-                                <span class="stint-chart-stat-value" id="ui-stint-best">--:--.--</span>
-                            </div>
-                            <div class="stint-chart-stat">
-                                <span class="stint-chart-stat-label">5L Avg</span>
-                                <span class="stint-chart-stat-value" id="ui-stint-last-5">--:--.--</span>
-                            </div>
-                            <div class="stint-chart-stat">
-                                <span class="stint-chart-stat-label">Laps</span>
-                                <span class="stint-chart-stat-value" id="ui-stint-lap-count">0</span>
-                            </div>
+                    </div>
+                    <div class="figures">
+                        <div>
+                            <div class="kpi-label">Average</div>
+                            <div class="kpi-value" id="ui-stint-average">--:--.--</div>
+                        </div>
+                        <div>
+                            <div class="kpi-label">Best</div>
+                            <div class="kpi-value" id="ui-stint-best">--:--.--</div>
+                        </div>
+                        <div>
+                            <div class="kpi-label">5-lap average</div>
+                            <div class="kpi-value" id="ui-stint-last-5">--:--.--</div>
+                        </div>
+                        <div>
+                            <div class="kpi-label">Laps</div>
+                            <div class="kpi-value" id="ui-stint-lap-count">0</div>
                         </div>
                     </div>
                     <div class="stint-chart-shell">
                         <div class="stint-chart-empty" id="ui-stint-chart-empty">
-                            Complete laps in the current stint to populate the pace chart.
+                            The chart starts with the first full lap of the stint
                         </div>
-                        <canvas class="stint-chart-canvas" id="ui-stint-chart-canvas"></canvas>
+                        <canvas class="stint-chart-canvas" id="ui-stint-chart-canvas" role="img" aria-label="Lap times of the current stint and their average"></canvas>
+                    </div>
+                    <div class="chart-legend">
+                        <span class="legend-item"><span class="legend-line"></span>Lap time</span>
+                        <span class="legend-item"><span class="legend-line average"></span>Average</span>
                     </div>
                 </section>
-            </main>
 
-            <main class="dashboard-grid" style="margin-top: 1.5rem;">
-                <section class="card glass-panel span-2" id="card-strategy-grid" style="display: none;">
-                    <div class="card-header"
-                        style="display: flex; justify-content: space-between; align-items: center;">
-                        <h3>Endurance Strategy Plan</h3>
-                        <span id="ui-strategy-status" style="font-size: 0.8rem; color: var(--accent-green);">Live
-                            Linked</span>
+                <section class="card kind-fuel" id="card-strategy-grid" style="display: none;">
+                    <div class="card-header">
+                        <h3><svg class="icon" aria-hidden="true"><use href="#i-plan"/></svg>Strategy plan</h3>
+                        <span id="ui-strategy-status" class="sheet-status" role="status">Linked</span>
                     </div>
-                    <div class="strategy-table-container">
-                        <table class="strategy-table" id="ui-strategy-table">
+                    <div class="table-shell">
+                        <table class="data-table plan-table" id="ui-strategy-table">
                             <thead>
                                 <tr>
                                     <th>Stint</th>
                                     <th>Driver</th>
-                                    <th>Target Laps</th>
-                                    <th>Pace</th>
+                                    <th class="number">Target laps</th>
+                                    <th class="number">Pace</th>
                                     <th>Tires</th>
-                                    <th>Fuel Add</th>
+                                    <th>Fuel add</th>
                                     <th>Notes</th>
                                 </tr>
                             </thead>
@@ -429,70 +419,70 @@
                         </table>
                     </div>
                 </section>
+
+                <!-- Only while no card above has anything to show -->
+                <p class="view-empty">Stops, pit window and stint pace appear here when timing and fuel data arrive.</p>
             </main>
         </div> <!-- End of view-plan -->
 
-        <!-- LIVE TIMING VIEW -->
-        <div id="view-timing" style="display: none; margin-top: 1rem;">
-            <main class="dashboard-grid">
-                <section class="card glass-panel span-2">
-                    <div class="card-header timing-card-header">
-                        <h3>Live Timing Leaderboard</h3>
+        <!-- LIVE TIMING -->
+        <div id="view-timing" style="display: none;">
+            <main class="page-stack">
+                <section class="card kind-lap">
+                    <div class="card-header">
+                        <h3><svg class="icon" aria-hidden="true"><use href="#i-timing"/></svg>Leaderboard</h3>
                         <div class="timing-header-right">
                             <label class="class-filter-toggle" id="ui-class-filter-wrap" style="display: none;">
                                 <input type="checkbox" id="ui-class-only-toggle" checked>
                                 <span>Your class only</span>
                             </label>
-                            <span class="timing-update-label">Updates every 30s</span>
+                            <span class="timing-update-label">Updates every 30 s</span>
                         </div>
                     </div>
-                    <div class="strategy-table-container">
-                        <table class="strategy-table timing-table" id="ui-timing-table">
+                    <div class="table-shell">
+                        <table class="data-table timing-table" id="ui-timing-table">
                             <thead>
                                 <tr>
-                                    <th>Pos</th>
-                                    <th>#</th>
+                                    <th class="col-pos">Pos</th>
+                                    <th class="col-car">#</th>
                                     <th>Driver</th>
-                                    <th id="ui-timing-gap-header">Gap</th>
-                                    <th id="ui-timing-int-header">Int</th>
-                                    <th>Proj.</th>
-                                    <th>Gap ▲▼</th>
-                                    <th>Last</th>
-                                    <th>5L Avg</th>
-                                    <th>Best</th>
-                                    <th>Stint</th>
+                                    <th class="col-gap number" id="ui-timing-gap-header">Gap</th>
+                                    <th class="col-int number" id="ui-timing-int-header">Int</th>
+                                    <th class="col-proj number" title="Rank by 5-lap average pace">Pace rank</th>
+                                    <th class="col-trend" title="Gap to the leader over the last updates. Down and green: closing. Up and red: growing.">Gap trend</th>
+                                    <th class="col-lap number">Last</th>
+                                    <th class="col-lap number">5L avg</th>
+                                    <th class="col-lap number">Best</th>
+                                    <th class="col-tires">Tires / stint</th>
                                 </tr>
                             </thead>
                             <tbody id="ui-timing-tbody">
-                                <!-- Injected via JS -->
+                                <tr class="table-empty"><td colspan="11">Waiting for live timing</td></tr>
                             </tbody>
                         </table>
                     </div>
                 </section>
-            </main>
 
-            <!-- Stint Pace Heatmap -->
-            <main class="dashboard-grid" style="margin-top: 1.5rem;">
-                <section class="card glass-panel span-2" id="card-stint-heatmap" style="display: none;">
+                <section class="card kind-lap" id="card-stint-heatmap" style="display: none;">
                     <div class="card-header">
-                        <h3>Stint Pace Heatmap</h3>
-                        <span class="card-subtitle">Historical stint performance</span>
+                        <div>
+                            <h3><svg class="icon" aria-hidden="true"><use href="#i-lap"/></svg>Stint pace heatmap</h3>
+                            <div class="card-subtitle">Finished stints. Green and a long bar: fast average. Red and a short bar: slow.</div>
+                        </div>
                     </div>
-                    <div id="ui-stint-heatmap-body" class="stint-heatmap-body"></div>
+                    <div id="ui-stint-heatmap-body" class="table-shell"></div>
+                </section>
+
+                <section class="card kind-driver" id="card-rotation-log" style="display: none;">
+                    <div class="card-header">
+                        <h3><svg class="icon" aria-hidden="true"><use href="#i-driver"/></svg>Driver rotation log</h3>
+                    </div>
+                    <div id="ui-rotation-log-body" class="table-shell"></div>
                 </section>
             </main>
+        </div> <!-- End of view-timing -->
 
-            <!-- Driver Rotation Log -->
-            <main class="dashboard-grid" style="margin-top: 1.5rem;">
-                <section class="card glass-panel span-2" id="card-rotation-log" style="display: none;">
-                    <div class="card-header">
-                        <h3>Driver Rotation Log</h3>
-                    </div>
-                    <div id="ui-rotation-log-body" class="rotation-log-body"></div>
-                </section>
-            </main>
-        </div>
-
+        </div> <!-- End of page -->
     </div>
 
     <!-- Application Logic -->

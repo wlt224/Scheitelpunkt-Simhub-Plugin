@@ -1,22 +1,111 @@
-/* 
-   Modern, Sleek, Apple/Formula 1 Inspired Dashboard
-   Color Palette: Deep Blacks, Crisp Whites, Neon Accents 
+/*
+   Scheitelpunkt online dashboard, dark and quiet, with one accent color.
+
+   Every colour, size and space stands in the block below and nowhere else: the rules, index.html and
+   app.js only use the names. Contrast (WCAG) is noted against the surface a colour sits on.
 */
 
 :root {
-    --bg-color: #0d0d0d;
-    --surface-color: rgba(26, 26, 26, 0.7);
-    --surface-border: rgba(255, 255, 255, 0.1);
-    --text-primary: #ffffff;
-    --text-secondary: #9ca3af;
-    --accent-red: #ff3b30;
-    --accent-green: #34c759;
-    --accent-blue: #0a84ff;
-    --chart-shell: rgba(6, 14, 24, 0.84);
-    --chart-grid: rgba(255, 255, 255, 0.08);
-    --chart-axis: rgba(156, 163, 175, 0.7);
-    --chart-avg: rgba(255, 255, 255, 0.9);
-    --font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color-scheme: dark;
+
+    /* Surfaces */
+    --page: #18181B;
+    --sidebar: #141416;
+    --card: #2D2D2D;
+    --band: #29292A;
+    --band-line: #38383A;
+    --row-line: #3A3A3A;
+    --head-line: #46464A;
+    --track: #1C1C1F;
+    --scrim: rgba(20, 20, 22, 0.88);
+    --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.26);
+
+    /* Text: 13.8, 8.6, 6.0 and 4.0 to 1 on a card (disabled text needs no 4.5) */
+    --text-primary: #FFFFFF;
+    --text-secondary: #CCCCCC;
+    --text-caption: #ABABAB;
+    --text-disabled: #8A8A8A;
+
+    /* Accent */
+    --accent: #4CC2FF;
+    --main: #2C5F94;
+    --main-hover: #3870AB;
+    --main-pressed: #244F7C;
+    --selected: #25364A;
+    --focus: #FFFFFF;
+
+    /* Controls */
+    --button: #38383B;
+    --field: #232325;
+    --field-line: #3F3F43;
+    --nav-hover: #2C2C2E;
+    --scroll-thumb: #6A6A6F;
+
+    /* Kinds of things: only the icon and the line below a card's header */
+    --kind-driver: #D87B66;
+    --kind-fuel: #DAC99E;
+    --kind-lap: #B16ACD;
+    --kind-tire: #98AFD5;
+
+    /* Status: always as a mark beside a word */
+    --good: #4CC38A;
+    --attention: #E0A43A;
+    --open: #8A8A8E;
+
+    /* Charts */
+    --chart-back: #17171A;
+    --chart-grid: #2B2B30;
+    --chart-axis: var(--text-caption);
+    --chart-1: #4CC2FF;
+    --chart-1-fill: rgba(76, 194, 255, 0.12);
+    --chart-2: #FFB086;
+    --chart-3: #F4F4F6;
+    --chart-tip: #2D2D2D;
+    --chart-tip-line: #3A3A3D;
+    --bar-other: #8A8A8E;
+
+    /* Racing: these colours have a meaning on the track. The class colours come with the data. */
+    --flag-yellow: #FFCC00;
+    --flag-red: #D42A20;
+    --flag-orange: #FF9500;
+    --flag-black: #000000;
+    --flag-white: #FFFFFF;
+    --flag-on-light: #18181B;
+    --flag-on-dark: #FFFFFF;
+    --fuel-critical: #FF6B5E;
+    --tire-dry: #F2B47E;
+    --tire-wet: #6AA9FF;
+    --accent-orange: #FF9F40;    /* older tires: more than one stint on the same set */
+    --better: #4CC38A;           /* gap closing, best lap */
+    --worse: #FF6B5E;            /* gap growing, stop in under 3 laps */
+    --best-on-shade: #A5EBC6;    /* the same on the rows of the heatmap */
+    --battle: rgba(224, 164, 58, 0.16);
+    --battle-line: rgba(224, 164, 58, 0.7);
+    --pace-fast: rgb(0, 200, 50);
+    --pace-slow: rgb(210, 40, 50);
+
+    /* Type */
+    --font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --size-caption: 0.75rem;
+    --size-cell: 0.8125rem;
+    --size-body: 0.875rem;
+    --size-heading: 1rem;
+    --size-value: 1.25rem;
+    --size-title: 1.5rem;
+    --size-key: 1.75rem;
+    --size-glance: 2rem;    /* the numbers of the leading card, read while driving */
+    --regular: 400;
+    --semibold: 600;
+
+    /* Space, in steps of 4 px */
+    --s1: 4px;
+    --s2: 8px;
+    --s3: 12px;
+    --s4: 16px;
+    --s6: 24px;
+    --page-margin: var(--s6);
+    --radius-card: 8px;
+    --radius-control: 6px;
 }
 
 * {
@@ -25,691 +114,616 @@
     padding: 0;
 }
 
+html {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+}
+
 body {
-    background-color: var(--bg-color);
+    background: var(--page);
     color: var(--text-primary);
     font-family: var(--font-family);
-    line-height: 1.5;
+    font-size: var(--size-body);
+    font-variant-numeric: tabular-nums;
+    line-height: 20px;
     min-height: 100vh;
-    overflow-x: hidden;
-    padding-bottom: 2rem;
 }
 
-/* Glassmorphism utility */
-.glass-panel {
-    background: var(--surface-color);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid var(--surface-border);
-    border-radius: 16px;
+button,
+input {
+    font: inherit;
+    color: inherit;
 }
 
+:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+.icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.icon-small {
+    width: 14px;
+    height: 14px;
+    stroke-width: 2;
+}
+
+.icon-sheet {
+    display: none;
+}
+
+/* ================================================================
+   PAGE FRAME: sidebar, title, bar
+   ================================================================ */
 .app-container {
-    max-width: 1100px;
-    margin: 0 auto;
-    padding: 1rem 1.5rem;
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    min-height: 100vh;
 }
 
-/* Top Navigation */
-.top-nav {
+.sidebar {
+    background: var(--sidebar);
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    padding: var(--s3) var(--s2);
+}
+
+.sidebar-head {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    padding: 1rem 0 2rem 0;
+    gap: var(--s1);
+    height: 40px;
+    margin-bottom: var(--s3);
 }
 
-.driver-plugin-warning {
+.burger {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    margin: -0.75rem 0 1rem;
-    padding: 0.75rem 1rem;
-    border: 1px solid rgba(255, 204, 0, 0.55);
-    border-radius: 10px;
-    background: rgba(255, 204, 0, 0.12);
-    color: #ffe58a;
-    font-size: 0.85rem;
+    justify-content: center;
+    width: 40px;
+    height: 36px;
+    flex: none;
+    background: none;
+    border: none;
+    border-radius: var(--radius-control);
+    cursor: pointer;
 }
 
-.driver-plugin-warning-icon {
-    flex: 0 0 auto;
+.burger:hover,
+.tab-btn:hover {
+    background: var(--nav-hover);
 }
 
 .logo {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.logo-icon {
-    font-size: 1.5rem;
-}
-
-.logo h1 {
-    font-size: 1.25rem;
-    font-weight: 700;
-    letter-spacing: -0.5px;
-}
-
-.logo h1 span {
-    font-weight: 400;
-    color: var(--text-secondary);
-}
-
-.connection-status {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.85rem;
-    font-weight: 500;
-    background: rgba(0, 0, 0, 0.4);
-    padding: 0.4rem 0.8rem;
-    border-radius: 20px;
-    border: 1px solid var(--surface-border);
-}
-
-.status-text {
+    font-weight: var(--semibold);
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
-.status-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-}
-
-.status-dot.connected {
-    background-color: var(--accent-green);
-    box-shadow: 0 0 8px rgba(52, 199, 89, 0.4);
-}
-
-.status-dot.disconnected {
-    background-color: var(--accent-red);
-    box-shadow: 0 0 8px rgba(255, 59, 48, 0.4);
-}
-
-/* Setup Overlay */
-.overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    background: rgba(0, 0, 0, 0.85);
-    backdrop-filter: blur(5px);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 1000;
-}
-
-.overlay.hidden {
-    display: none;
-}
-
-.overlay-card {
-    padding: 2.5rem;
-    width: 90%;
-    max-width: 450px;
-}
-
-.overlay-card h2 {
-    margin-bottom: 0.75rem;
-    font-size: 1.5rem;
-}
-
-.overlay-card p {
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-    margin-bottom: 2rem;
-}
-
-.form-group {
-    margin-bottom: 1.25rem;
-}
-
-.form-group label {
-    display: block;
-    margin-bottom: 0.5rem;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-}
-
-.form-group input {
-    width: 100%;
-    background: rgba(0, 0, 0, 0.5);
-    border: 1px solid var(--surface-border);
-    color: var(--text-primary);
-    padding: 0.75rem 1rem;
-    border-radius: 8px;
-    font-family: var(--font-family);
-    font-size: 1rem;
-    transition: all 0.2s;
-}
-
-.form-group input:focus {
-    outline: none;
-    border-color: var(--accent-blue);
-    background: rgba(0, 0, 0, 0.8);
-}
-
-.primary-btn {
-    width: 100%;
-    background: var(--text-primary);
-    color: var(--bg-color);
-    border: none;
-    padding: 0.875rem;
-    border-radius: 8px;
-    font-size: 1rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: transform 0.1s, opacity 0.2s;
-    margin-top: 1rem;
-}
-
-.primary-btn:hover {
-    opacity: 0.9;
-}
-
-.primary-btn:active {
-    transform: scale(0.98);
-}
-
-/* Tab Navigation */
 .tab-navigation {
     display: flex;
-    gap: 1rem;
-    margin-bottom: 1.5rem;
-    padding-bottom: 1rem;
-    border-bottom: 1px solid var(--surface-border);
+    flex-direction: column;
+    gap: 2px;
 }
 
 .tab-btn {
-    background: transparent;
-    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    padding: 0 11px;
+    background: none;
     border: none;
-    font-size: 1.1rem;
-    font-weight: 600;
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
+    text-align: left;
+    white-space: nowrap;
     cursor: pointer;
-    padding: 0.5rem 0.5rem;
-    transition: all 0.2s;
-    position: relative;
-}
-
-.tab-btn:hover {
-    color: var(--text-primary);
 }
 
 .tab-btn.active {
+    background: var(--selected);
+    box-shadow: inset 3px 0 0 var(--accent);
+    color: var(--text-primary);
+    font-weight: var(--semibold);
+}
+
+.page {
+    min-width: 0;
+    width: 100%;
+    max-width: 1440px;
+    padding: var(--s4) var(--page-margin) var(--page-margin);
+}
+
+.top-nav {
+    display: flex;
+    align-items: center;
+    gap: var(--s4);
+    min-height: 40px;
+    margin-bottom: var(--s3);
+}
+
+.top-nav h1 {
+    font-size: var(--size-title);
+    font-weight: var(--semibold);
+    line-height: 32px;
+    white-space: nowrap;
+}
+
+.connection-status {
+    flex: none;
+    margin-left: auto;
+    max-width: 260px;
+    text-align: right;
+    font-size: var(--size-cell);
+}
+
+.connection-line {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--s2);
+}
+
+.status-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.last-update {
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-caption);
+    white-space: nowrap;
+}
+
+/* One short line; it stands in the row of the title, so the page below does not move when it comes. */
+.driver-plugin-warning {
+    align-items: center;
+    gap: var(--s2);
+    max-width: 680px;
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-secondary);
+}
+
+/* Status marks: a slanted bar whose shape alone says the state */
+.status-dot,
+.mark,
+.pace-badge::before,
+.driving-now-badge::before,
+.fuel-source-chip::before,
+.sheet-status::before,
+.battle-pill::before,
+.tire-set-new::before,
+.setup-message:not(:empty)::before {
+    content: "";
+    display: inline-block;
+    flex: none;
+    width: 16px;
+    height: 8px;
+    margin: 0 2px;
+    border: 1px solid var(--mark);
+    background: var(--mark-fill, none);
+    transform: skewX(-20deg);
+    forced-color-adjust: none;
+}
+
+.mark,
+.status-dot,
+.fuel-source-chip,
+.sheet-status {
+    --mark: var(--open);
+}
+
+.status-dot.connected,
+.driving-now-badge,
+.pace-faster,
+.fuel-source-chip.fresh,
+.sheet-status[data-state="linked"],
+.mark-good,
+.tire-set-new {
+    --mark: var(--good);
+    --mark-fill: var(--good);
+}
+
+.mark-attention,
+.setup-message,
+.battle-pill,
+.status-dot.stale,
+.data-old .status-dot:not(.failed),
+.pace-slower,
+.fuel-source-chip.aging {
+    --mark: var(--attention);
+    --mark-fill: linear-gradient(90deg, var(--attention) 50%, transparent 50%);
+}
+
+.mark-now {
+    --mark: var(--accent);
+    --mark-fill: linear-gradient(90deg, var(--accent) 50%, transparent 50%);
+}
+
+.mark-pit {
+    --mark: var(--text-secondary);
+    --mark-fill: var(--text-secondary);
+}
+
+.status-dot.failed,
+.sheet-status[data-state="failed"]::before {
+    border: none;
+    width: 12px;
+    height: 12px;
+    transform: none;
+    --mark-fill:
+        linear-gradient(45deg, transparent 43%, var(--attention) 43% 57%, transparent 57%),
+        linear-gradient(-45deg, transparent 43%, var(--attention) 43% 57%, transparent 57%);
+}
+
+/* Nothing arrives any more: the last values stay readable, without the colours of live data */
+.data-old .broadcast-bar,
+.data-old main {
+    filter: grayscale(1);
+    opacity: 0.85;
+}
+
+/* The bar */
+.broadcast-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    margin-bottom: var(--s4);
+    background: var(--card);
+    border-radius: var(--radius-card);
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+}
+
+.bb-left,
+.bb-center,
+.bb-right {
+    display: flex;
+    height: 52px;
+}
+
+.bb-center {
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+}
+
+.bb-badge {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0 var(--s4);
+    border-right: 1px solid var(--band-line);
+    white-space: nowrap;
+}
+
+.bb-right .bb-badge {
+    border-right: none;
+    border-left: 1px solid var(--band-line);
+}
+
+.bb-label {
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-caption);
+}
+
+.bb-value {
+    font-size: var(--size-body);
+    font-weight: var(--semibold);
+}
+
+/* Room for the longest usual value, so that the parts beside it stand still */
+#bb-position { min-width: 3.2em; }
+#bb-session-type { min-width: 4.6em; }
+#bb-session-time { min-width: 4.8em; }
+#bb-track-temp,
+#bb-air-temp { min-width: 2.2em; }
+
+/* Flag and repair fill a part of the bar with the colour of the real flag */
+.bb-flag-badge,
+.bb-repair-badge {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: var(--s2);
+    padding: 0 var(--s4);
+    min-width: 0;
+    font-weight: var(--semibold);
+    white-space: nowrap;
+}
+
+.bb-flag-badge { flex: 1; font-size: var(--size-heading); }
+.bb-flag-yellow { background: var(--flag-yellow); color: var(--flag-on-light); }
+.bb-flag-red { background: var(--flag-red); color: var(--flag-on-dark); }
+.bb-flag-meatball { background: var(--flag-orange); color: var(--flag-on-light); }
+.bb-flag-black { background: var(--flag-black); color: var(--flag-on-dark); }
+.bb-flag-white { background: var(--flag-white); color: var(--flag-on-light); }
+.bb-flag-checkered::before,
+.bb-flag-checkered::after {
+    content: "";
+    width: 32px;
+    height: 16px;
+    flex: none;
+    background: repeating-conic-gradient(var(--flag-white) 0 25%, var(--flag-black) 0 50%) 0 0 / 8px 8px;
+}
+
+.bb-repair-badge { border-left: 1px solid var(--band-line); }
+.bb-repair-badge .icon { color: var(--fuel-critical); }
+.bb-repair-badge.bb-repair-optional .icon { color: var(--attention); }
+.bb-repair-countdown { min-width: 2.6em; font-size: var(--size-value); }
+
+/* How far the race is */
+.bb-progress-row {
+    flex: 0 0 100%;
+    display: flex;
+    flex-direction: column;
+    padding: var(--s4) var(--s4) var(--s3);
+    border-top: 1px solid var(--band-line);
+}
+
+.bb-progress-track {
+    position: relative;
+    height: 6px;
+    margin: 0 28px 24px 0;
+    background: var(--track);
+    border-radius: 3px;
+}
+
+.bb-progress-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 3px 0 0 3px;
+}
+
+.bb-progress-car {
+    position: absolute;
+    top: -4px;
+    width: 4px;
+    height: 14px;
+    margin-left: -2px;
+    background: var(--text-primary);
+    border-radius: 2px;
+}
+
+.bb-progress-finish {
+    position: absolute;
+    top: -6px;
+    right: -28px;
+    color: var(--text-secondary);
+}
+
+.pit-marker {
+    position: absolute;
+    top: -4px;
+    width: 2px;
+    height: 14px;
+    margin-left: -1px;
+    background: var(--chart-2);
+}
+
+.pit-marker::after {
+    content: "Pit";
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-secondary);
+}
+
+.pit-marker-splash::after {
+    content: "S&D";
+}
+
+.splash-badge {
+    grid-area: stop;
+    justify-self: center;
+    white-space: nowrap;
+}
+
+/* Fixed places, so nothing moves when the last stop is known or not */
+.bb-progress-labels {
+    display: grid;
+    grid-template: "lap left stop total" 20px / 1fr 1fr 1fr 1fr;
+    gap: 0 var(--s4);
+    font-size: var(--size-cell);
+    color: var(--text-secondary);
+}
+
+.bb-progress-labels > :last-child {
+    grid-area: total;
+    text-align: right;
+}
+
+.bb-progress-laps-left {
+    grid-area: left;
+    justify-self: center;
+    font-weight: var(--semibold);
     color: var(--text-primary);
 }
 
-.tab-btn.active::after {
-    content: '';
-    position: absolute;
-    bottom: -1rem;
-    left: 0;
-    width: 100%;
-    height: 3px;
-    background: var(--accent-blue);
-    border-radius: 3px 3px 0 0;
-    box-shadow: 0 -2px 10px rgba(10, 132, 255, 0.4);
-}
-
-/* Dashboard Grid */
-.dashboard-grid {
+/* ================================================================
+   CARDS (on every page)
+   ================================================================ */
+.page-stack {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 1.5rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s4);
 }
 
-@media (min-width: 768px) {
-    .span-2 {
-        grid-column: span 2;
-    }
-}
-
-/* Cards */
 .card {
-    padding: 1.5rem;
     display: flex;
     flex-direction: column;
-    transition: opacity 0.3s ease;
+    min-width: 0;
+    padding: var(--s4);
+    background: var(--card);
+    border-radius: var(--radius-card);
+    box-shadow: var(--card-shadow);
 }
 
 .card-header {
-    margin-bottom: 1.25rem;
-    border-bottom: 1px solid var(--surface-border);
-    padding-bottom: 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s1) var(--s4);
+    min-height: 44px;
+    margin: calc(-1 * var(--s4)) calc(-1 * var(--s4)) var(--s4);
+    padding: var(--s2) var(--s4);
+    background: var(--band);
+    border-bottom: 1px solid var(--band-line);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
 }
 
 .card-header h3 {
-    font-size: 0.9rem;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    color: var(--text-secondary);
-    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    font-size: var(--size-body);
+    font-weight: var(--semibold);
 }
 
 .card-subtitle {
-    color: var(--text-secondary);
-    font-size: 0.85rem;
-    margin-top: 0.35rem;
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-caption);
 }
 
-.driver-profile {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
+/* The kind of thing a card is about */
+.kind-driver { --kind: var(--kind-driver); }
+.kind-fuel { --kind: var(--kind-fuel); }
+.kind-lap { --kind: var(--kind-lap); }
+.kind-tire { --kind: var(--kind-tire); }
 
-.driver-race-kpis {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    margin-top: 1rem;
-    border-top: 1px solid rgba(255,255,255,0.07);
-    padding-top: 1rem;
-}
+[class*="kind-"] > .card-header { border-bottom: 2px solid var(--kind); }
+[class*="kind-"] > .card-header .icon,
+.tile .icon { color: var(--kind, var(--text-secondary)); }
 
-/* Row 1: gap to leader + stint laps side by side */
-.driver-summary-row {
-    display: flex;
-    justify-content: space-between;
-    padding-bottom: 0.5rem;
-    border-bottom: 1px solid rgba(255,255,255,0.07);
-}
-
-.driver-summary-item {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-}
-
-.driver-summary-item:last-child {
-    align-items: flex-end;
-}
-
-.driver-summary-label {
-    font-size: 0.65rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-secondary);
-}
-
-.driver-summary-value {
-    font-size: 1.9rem;
-    font-weight: 700;
-    font-family: monospace;
-    color: var(--text-primary);
-    letter-spacing: -0.5px;
-}
-
-/* Rows 2 & 3: rival rows */
-.rival-row {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding: 0.75rem 0;
-    border-bottom: 1px solid rgba(255,255,255,0.05);
-}
-
-.rival-row:last-child {
-    border-bottom: none;
-    padding-bottom: 0;
-}
-
-.rival-arrow {
-    font-size: 0.85rem;
-    flex-shrink: 0;
-    width: 1rem;
-    text-align: center;
-    margin-top: 0.2rem;
-}
-
-.rival-arrow--ahead { color: #30d158; }
-.rival-arrow--behind { color: #ff6961; }
-
-/* Vertical body wrapping all rival content */
-.rival-row-body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    flex: 1;
-    min-width: 0;
-}
-
-.rival-row-info {
-    display: flex;
-    align-items: baseline;
-    gap: 0.45rem;
-    min-width: 0;
-}
-
-.rival-row-label {
-    font-size: 0.6rem;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--text-secondary);
-    line-height: 1;
-    flex-shrink: 0;
-}
-
-.rival-row-name {
-    font-size: 1.05rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-/* Two numeric stats side by side (Interval · Gap to Leader) */
-.rival-row-numbers {
-    display: flex;
-    gap: 1.5rem;
-}
-
-.rival-row-number-item {
-    display: flex;
-    flex-direction: column;
-    gap: 0.1rem;
-}
-
-.rival-number-label {
-    font-size: 0.58rem;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--text-secondary);
-    line-height: 1;
-}
-
-.rival-row-interval,
-.rival-row-gap {
-    font-size: 1.3rem;
-    font-weight: 700;
-    font-family: monospace;
-    color: var(--text-primary);
-    letter-spacing: -0.5px;
-}
-
-/* Pace section: badge on first line, label below it */
-.rival-row-pace {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.15rem;
-}
-
-.pace-badge {
-    font-size: 0.78rem;
-    font-weight: 700;
-    font-family: monospace;
-    padding: 0.2rem 0.55rem;
-    border-radius: 4px;
-    letter-spacing: 0;
-    white-space: nowrap;
-}
-
-.pace-badge-5l-label {
-    font-size: 0.62rem;
-    color: var(--text-secondary);
-    letter-spacing: 0.03em;
-}
-
-.pace-faster {
-    background: rgba(48, 209, 88, 0.18);
-    color: #30d158;
-    border: 1px solid rgba(48, 209, 88, 0.35);
-}
-
-.pace-slower {
-    background: rgba(255, 59, 48, 0.18);
-    color: #ff6961;
-    border: 1px solid rgba(255, 59, 48, 0.35);
-}
-
-/* keep old classes intact for any other usage */
-.driver-kpi-box {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0 1rem;
-    border-right: 1px solid rgba(255,255,255,0.07);
-}
-
-.driver-kpi-value {
-    font-size: 1.4rem;
-    font-weight: 700;
-    font-family: monospace;
-    color: var(--text-primary);
-    letter-spacing: -0.5px;
-}
-
-.driver-kpi-label {
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-secondary);
-}
-
-.driver-info {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-.driver-name {
-    font-size: 1.8rem;
-    font-weight: 700;
-    letter-spacing: -0.5px;
-}
-
-.driver-car {
-    background: rgba(255, 255, 255, 0.1);
-    padding: 0.4rem 0.8rem;
-    border-radius: 6px;
-    font-family: monospace;
-    font-size: 0.9rem;
-    align-self: flex-start;
-}
-
-.driver-position-badge {
-    font-size: 3.5rem;
-    font-weight: 800;
-    color: var(--accent-blue);
-    letter-spacing: -2px;
-    text-shadow: 0 0 20px rgba(10, 132, 255, 0.4);
-    min-width: 110px;
-    text-align: right;
-    line-height: 1;
-}
-
-/* KPI Groups */
-.kpi-group {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.kpi-group.row {
-    flex-direction: row;
-    align-items: baseline;
-}
-
-.kpi-group.grid-2 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1rem;
-}
-
-.kpi-group.grid-3 {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: 1rem;
-}
-
-.kpi-group.grid-2x2 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.85rem 1rem;
-}
-
-.stint-time-value {
-    font-family: monospace;
-    font-feature-settings: "tnum" 1;
-    color: #ff9f0a;
-    text-shadow: 0 0 8px rgba(255, 159, 10, 0.35);
-}
-
-/* Fuel chart inline legend */
-.fuel-chart-legend {
-    display: none;
-    align-items: center;
-    gap: 1rem;
-    flex-wrap: wrap;
-    margin-top: 0.15rem;
-}
-
-.legend-item {
-    display: flex;
-    align-items: center;
-    gap: 0.38rem;
-    font-size: 0.72rem;
-    color: var(--text-secondary);
-    font-weight: 500;
-    white-space: nowrap;
-}
-
-.legend-line {
-    display: inline-block;
-    width: 18px;
-    height: 2.5px;
-    border-radius: 2px;
-    flex-shrink: 0;
-}
-
-.legend-line.green {
-    background: rgba(48, 209, 88, 0.95);
-}
-
-.legend-line.orange-dash {
-    background: repeating-linear-gradient(
-        90deg,
-        rgba(255, 159, 64, 0.85) 0px,
-        rgba(255, 159, 64, 0.85) 5px,
-        transparent 5px,
-        transparent 9px
-    );
-    height: 2px;
-}
-
-.legend-pit-icon {
-    color: rgba(255, 69, 58, 0.9);
-    font-size: 0.55rem;
-    line-height: 1;
-}
-
-.kpi-box {
-    display: flex;
-    flex-direction: column;
+.kpi-label {
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-caption);
 }
 
 .kpi-value {
-    font-size: 1.8rem;
-    font-weight: 600;
-    font-feature-settings: "tnum" 1;
-}
-
-.main-kpi .kpi-value {
-    font-size: 3.5rem;
-    font-weight: 700;
-    letter-spacing: -1px;
+    font-size: var(--size-value);
+    font-weight: var(--semibold);
+    line-height: 28px;
+    white-space: nowrap;
 }
 
 .unit {
-    font-size: 1rem;
+    margin-left: var(--s1);
+    font-size: var(--size-body);
+    font-weight: var(--regular);
     color: var(--text-secondary);
-    margin-left: 0.2rem;
-    font-weight: 500;
 }
 
-.kpi-label {
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    font-weight: 500;
+/* ================================================================
+   RACE OVERVIEW
+   ================================================================ */
+.overview-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
+    gap: var(--s4);
 }
 
-.timing-text {
-    font-family: monospace;
-    font-size: 2.2rem;
-    letter-spacing: -1px;
+.overview-wide {
+    grid-column: 1 / -1;
 }
 
-.highlight-text {
-    color: var(--accent-green);
-    text-shadow: 0 0 10px rgba(52, 199, 89, 0.3);
+/* A row of key numbers; the leading card of a page has them large */
+.figures {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--s3) var(--s4);
 }
 
-/* Progress Bar */
+.figures-glance .kpi-value {
+    font-size: var(--size-glance);
+    line-height: 40px;
+}
+
 .progress-bar-container {
     height: 8px;
-    background: rgba(0, 0, 0, 0.5);
+    margin-top: var(--s3);
+    background: var(--track);
     border-radius: 4px;
     overflow: hidden;
-    margin: 1.5rem 0;
-    border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
 .progress-bar {
     height: 100%;
-    background: linear-gradient(90deg, var(--accent-blue), #5e5ce6);
-    border-radius: 4px;
-    box-shadow: 0 0 10px rgba(10, 132, 255, 0.5);
-    transition: width 0.5s cubic-bezier(0.1, 0.7, 0.1, 1);
+    background: var(--accent);
 }
 
-.fuel-no-data-notice {
+.progress-bar[data-level="low"] { background: var(--attention); }
+.progress-bar[data-level="critical"] { background: var(--fuel-critical); }
+
+.fuel-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s4);
+    min-height: 20px;
+    margin: var(--s2) 0 var(--s4);
+    font-size: var(--size-cell);
+}
+
+.fuel-level {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    font-weight: var(--semibold);
+}
+
+.fuel-level[hidden] {
     display: none;
-    align-items: flex-start;
-    gap: 0.6rem;
-    background: rgba(255, 159, 10, 0.1);
-    border: 1px solid rgba(255, 159, 10, 0.28);
-    border-radius: 10px;
-    padding: 0.7rem 1rem;
-    font-size: 0.82rem;
-    color: #ffba44;
-    line-height: 1.45;
-    margin-bottom: 1rem;
 }
 
-.fuel-no-data-icon {
-    flex-shrink: 0;
-    font-size: 1rem;
-    line-height: 1.45;
+.fuel-per-lap {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s2);
+    margin-left: auto;
+}
+
+.fuel-per-lap .kpi-value {
+    font-size: var(--size-body);
+    line-height: 20px;
+}
+
+.fuel-chart-shell,
+.stint-chart-shell {
+    position: relative;
+    overflow: hidden;
+    background: var(--chart-back);
+    border-radius: var(--radius-control);
 }
 
 .fuel-chart-shell {
-    position: relative;
-    height: 220px;
-    margin: 0 0 1.25rem 0;
-    border-radius: 16px;
-    overflow: hidden;
-    background:
-        radial-gradient(circle at top left, rgba(52, 199, 89, 0.14), transparent 38%),
-        radial-gradient(circle at top right, rgba(10, 132, 255, 0.12), transparent 36%),
-        var(--chart-shell);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    flex: 1;
+    min-height: 200px;
 }
 
 .fuel-chart-canvas,
 .stint-chart-canvas {
+    position: absolute;
+    inset: 0;
     display: block;
     width: 100% !important;
     height: 100% !important;
@@ -719,708 +733,421 @@ body {
 .stint-chart-empty {
     position: absolute;
     inset: 0;
-    display: none;
+    display: flex;
     align-items: center;
     justify-content: center;
+    padding: var(--s4);
     text-align: center;
-    padding: 1.5rem;
-    color: var(--text-secondary);
-    font-size: 0.95rem;
-    z-index: 2;
+    color: var(--text-caption);
 }
 
-/* Session Info */
-.session-timer {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
+/* Lies over the top of the chart, so nothing moves; the old curve below it fades. */
+.fuel-no-data-notice {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 1;
     align-items: center;
-    padding: 1rem 0;
-    gap: 0.3rem;
-    text-align: center;
+    gap: var(--s2);
+    padding: var(--s2) var(--s3);
+    background: var(--button);
+    font-size: var(--size-cell);
+}
+
+.fuel-no-data-notice[style*="flex"] ~ .fuel-chart-canvas {
+    opacity: 0.35;
+}
+
+.fuel-chart-foot {
+    min-height: 16px;
+    margin-top: var(--s2);
+}
+
+.chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--s4);
+}
+
+.fuel-chart-legend {
+    display: none;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-secondary);
+}
+
+.legend-line {
+    width: 16px;
+    border-top: 2px solid var(--chart-1);
+}
+
+.legend-line.forecast {
+    border-top: 2px dashed var(--chart-2);
+}
+
+.legend-line.average {
+    border-top: 2px dashed var(--chart-3);
+}
+
+.legend-pit {
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--chart-2);
+    border-radius: 50%;
+}
+
+.driving-now-badge,
+.fuel-source-chip {
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.driving-now-badge::before,
+.fuel-source-chip::before {
+    margin-right: var(--s2);
+}
+
+/* Driver, and the cars beside us */
+.driver-profile {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s4);
+}
+
+.driver-info {
+    min-width: 0;
+}
+
+.driver-name {
+    font-size: var(--size-value);
+    font-weight: var(--semibold);
+    line-height: 28px;
+    overflow-wrap: anywhere;
+}
+
+.driver-car {
+    font-size: var(--size-cell);
+    color: var(--text-secondary);
+}
+
+.driver-position-badge {
+    flex: none;
+    min-width: 2em;
+    text-align: right;
+    font-size: var(--size-glance);
+    font-weight: var(--semibold);
+    line-height: 40px;
+}
+
+.driver-summary-row {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s4);
+    margin: var(--s4) 0;
+}
+
+.driver-summary-item:last-child {
+    text-align: right;
+}
+
+.driver-summary-label,
+.rival-row-label,
+.rival-number-label {
+    display: block;
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-caption);
+}
+
+.driver-summary-value {
+    font-size: var(--size-value);
+    font-weight: var(--semibold);
+    line-height: 28px;
+}
+
+.tire-stint-badge {
+    margin-left: 2px;
+    font-size: var(--size-caption);
+    font-weight: var(--semibold);
+    line-height: 0;
+    color: var(--accent-orange);
+}
+
+.rival-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 80px 80px;
+    gap: var(--s1) var(--s3);
+    padding: var(--s3) 0;
+    border-top: 1px solid var(--row-line);
+}
+
+.rival-row:last-child {
+    padding-bottom: 0;
+}
+
+.rival-row-label {
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+}
+
+.rival-row-name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 28px;
+}
+
+.rival-row-number-item {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.rival-row-interval,
+.rival-row-gap {
+    font-size: var(--size-heading);
+    line-height: 28px;
+}
+
+.rival-row-interval {
+    font-size: var(--size-value);
+    font-weight: var(--semibold);
+}
+
+.rival-row-pace {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    min-height: 20px;
+    font-size: var(--size-cell);
+}
+
+.pace-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s2);
+    font-weight: var(--semibold);
+}
+
+.pace-badge-5l-label {
+    color: var(--text-secondary);
+}
+
+/* One card per key number */
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--s4);
+}
+
+.tile .kpi-label {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+}
+
+.tile .kpi-value {
+    margin-top: var(--s1);
+    font-size: var(--size-key);
+    line-height: 36px;
 }
 
 .session-subtext {
-    font-size: 0.9rem;
-    color: var(--text-secondary);
-    line-height: 1.2;
-}
-
-.time-remain {
-    font-size: clamp(2rem, 4vw, 3.5rem);
-    font-weight: 700;
-    font-family: monospace;
-    letter-spacing: -1px;
-}
-
-@media (max-width: 720px) {
-    .session-timer {
-        padding: 0.5rem 0;
-        gap: 0.15rem;
-    }
-
-    .time-remain {
-        font-size: clamp(1.8rem, 10vw, 2.85rem);
-    }
-
-    .session-subtext {
-        font-size: 0.8rem;
-    }
-}
-
-.last-update {
-    text-align: right;
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    margin-top: auto;
-}
-
-.stint-chart-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1rem;
-}
-
-.stint-chart-stats {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(72px, 1fr));
-    gap: 0.75rem;
-    width: min(100%, 420px);
-}
-
-.stint-chart-stat {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 12px;
-    padding: 0.75rem 0.85rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-}
-
-.stint-chart-stat-label {
-    font-size: 0.7rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: var(--size-caption);
+    line-height: 16px;
     color: var(--text-secondary);
 }
 
-.stint-chart-stat-value {
-    font-size: 1rem;
-    font-weight: 600;
-    font-family: monospace;
-    font-feature-settings: "tnum" 1;
-}
-
-.stint-chart-shell {
-    position: relative;
-    min-height: 290px;
-    border-radius: 18px;
-    overflow: hidden;
-    background:
-        radial-gradient(circle at top left, rgba(10, 132, 255, 0.16), transparent 38%),
-        radial-gradient(circle at top right, rgba(255, 94, 87, 0.14), transparent 34%),
-        var(--chart-shell);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-
-.stint-chart-canvas {
-    height: 290px;
-}
-
-/* Flash Animations */
-@keyframes flash-green {
-    0% {
-        background-color: rgba(52, 199, 89, 0.2);
-    }
-
-    100% {
-        background-color: transparent;
-    }
-}
-
-@keyframes flash-blue {
-    0% {
-        background-color: rgba(10, 132, 255, 0.2);
-    }
-
-    100% {
-        background-color: transparent;
-    }
-}
-
-.update-flash {
-    animation: flash-blue 0.5s ease-out;
+@keyframes new-best {
+    from { background-color: var(--selected); }
 }
 
 .update-flash-best {
-    animation: flash-green 1s ease-out;
+    animation: new-best 1s ease-out;
 }
 
-/* Stint Planner Timeline */
-.timeline-container {
-    padding: 1rem 0 2rem 0;
-    position: relative;
-    width: 100%;
-}
-
-.timeline-track {
-    height: 6px;
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 3px;
-    position: relative;
-    width: 100%;
-}
-
-.timeline-progress {
-    height: 100%;
-    background: var(--accent-green);
-    border-radius: 3px;
-    position: absolute;
-    top: 0;
-    left: 0;
-    box-shadow: 0 0 10px rgba(52, 199, 89, 0.4);
-    transition: width 1s linear;
-}
-
-.timeline-car {
-    position: absolute;
-    top: -12px;
-    transform: translateX(-50%);
-    font-size: 1.5rem;
-    transition: left 1s linear;
-    z-index: 10;
-}
-
-.pit-marker {
-    position: absolute;
-    top: -8px;
-    width: 4px;
-    height: 22px;
-    background: var(--accent-red);
-    box-shadow: 0 0 8px rgba(255, 59, 48, 0.6);
-    transform: translateX(-50%);
-    z-index: 5;
-    border-radius: 2px;
-}
-
-.pit-marker::after {
-    content: "PIT";
-    position: absolute;
-    top: 25px;
-    left: 50%;
-    transform: translateX(-50%);
-    font-size: 0.65rem;
-    font-weight: 700;
+/* Pace against the class: left of the middle is faster, our own car has the accent */
+.driver-avg-section-header {
+    margin-bottom: var(--s2);
+    font-size: var(--size-cell);
     color: var(--text-secondary);
 }
 
-.pit-marker-splash {
-    background: #ff9f0a;
-    box-shadow: 0 0 10px rgba(255, 159, 10, 0.75);
-    width: 5px;
-    height: 26px;
-    top: -10px;
-}
-
-.pit-marker-splash::after {
-    content: "S&D";
-    color: #ff9f0a;
-    white-space: nowrap;
-}
-
-.splash-badge {
-    display: inline-flex;
+.driver-avg-scale,
+.driver-avg-row {
+    display: grid;
+    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) 4.5rem;
     align-items: center;
-    gap: 0.3rem;
-    background: rgba(255, 159, 10, 0.13);
-    border: 1px solid rgba(255, 159, 10, 0.38);
-    border-radius: 20px;
-    padding: 0.2rem 0.7rem;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: #ff9f0a;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    gap: var(--s4);
+    padding: 0 var(--s2);
 }
 
-.timeline-labels {
+.driver-avg-scale {
+    border-bottom: 1px solid var(--head-line);
+    padding-bottom: var(--s1);
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-caption);
+}
+
+.driver-avg-scale span:nth-child(2) {
     display: flex;
     justify-content: space-between;
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-    font-weight: 500;
 }
 
-.timeline-labels span span {
-    color: var(--text-primary);
-    font-weight: 700;
-    font-feature-settings: "tnum" 1;
-}
-
-/* Strategy Table Grid */
-.strategy-table-container {
-    width: 100%;
-    overflow-x: auto;
-    margin-top: 1rem;
-}
-
-.strategy-table {
-    width: 100%;
-    border-collapse: collapse;
-    text-align: left;
-    font-size: 0.9rem;
-}
-
-.strategy-table th {
-    color: var(--text-secondary);
-    font-weight: 600;
-    text-transform: uppercase;
-    font-size: 0.75rem;
-    letter-spacing: 0.5px;
-    padding: 1rem 0.5rem;
-    border-bottom: 1px solid var(--surface-border);
-}
-
-.strategy-table td {
-    padding: 1rem 0.5rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-    vertical-align: middle;
-}
-
-.strategy-table tbody tr {
-    transition: background-color 0.2s;
-}
-
-.strategy-table tbody tr:hover {
-    background-color: rgba(255, 255, 255, 0.02);
-}
-
-.timing-table tbody tr.row-own-team {
-    background:
-        linear-gradient(90deg, rgba(10, 132, 255, 0.18), rgba(10, 132, 255, 0.05) 36%, rgba(255, 255, 255, 0.01));
-    box-shadow:
-        inset 0 0 0 1px rgba(10, 132, 255, 0.28),
-        inset 3px 0 0 rgba(94, 92, 230, 0.95);
-}
-
-.timing-table tbody tr.row-own-team:hover {
-    background:
-        linear-gradient(90deg, rgba(10, 132, 255, 0.23), rgba(10, 132, 255, 0.08) 36%, rgba(255, 255, 255, 0.02));
-}
-
-.timing-table tbody tr.row-own-team td {
-    color: #f7fbff;
-}
-
-.timing-table tbody tr.row-own-team td:nth-child(2),
-.timing-table tbody tr.row-own-team td:nth-child(5),
-.timing-table tbody tr.row-own-team td:nth-child(7),
-.timing-table tbody tr.row-own-team td:nth-child(8) {
-    color: #cfe7ff;
-}
-
-/* Live Timing header with class filter toggle */
-.timing-card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.timing-header-right {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-}
-
-.class-filter-toggle {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    cursor: pointer;
-    font-size: 0.82rem;
-    color: var(--text-secondary);
-    user-select: none;
-}
-
-.class-filter-toggle input[type="checkbox"] {
-    accent-color: var(--accent-blue);
-    cursor: pointer;
-    width: 14px;
-    height: 14px;
-}
-
-.timing-update-label {
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-}
-
-/* Multiclass group separator rows */
-.timing-table tbody tr.class-group-separator td {
-    padding: 0.3rem 0.5rem;
-    background: rgba(255, 255, 255, 0.03);
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
-    line-height: 1;
-}
-
-.class-group-dot {
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    vertical-align: middle;
-    margin-right: 6px;
-}
-
-.class-group-name {
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    font-weight: 600;
-    color: var(--text-secondary);
-    vertical-align: middle;
-}
-
-.stint-completed {
-    opacity: 0.4;
-}
-
-.stint-active {
-    background: rgba(10, 132, 255, 0.1) !important;
-    border-left: 3px solid var(--accent-blue);
-}
-
-.stint-active td {
-    color: #ffffff;
-}
-
-/* Pill Badges */
-.pill-badge {
-    display: inline-block;
-    padding: 0.25rem 0.6rem;
-    border-radius: 12px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--text-primary);
-}
-
-.pill-green {
-    background: rgba(52, 199, 89, 0.2);
-    color: var(--accent-green);
-    border: 1px solid rgba(52, 199, 89, 0.3);
-}
-
-.pill-blue {
-    background: rgba(10, 132, 255, 0.2);
-    color: var(--accent-blue);
-    border: 1px solid rgba(10, 132, 255, 0.3);
-}
-
-.pill-gray {
-    background: rgba(156, 163, 175, 0.2);
-    color: var(--text-secondary);
-    border: 1px solid rgba(156, 163, 175, 0.3);
-}
-
-@media (max-width: 767px) {
-    .app-container {
-        padding: 0.75rem;
-    }
-
-    .card {
-        padding: 1rem;
-    }
-
-    .top-nav {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.9rem;
-        padding-bottom: 1.5rem;
-    }
-
-    .connection-status {
-        width: 100%;
-        justify-content: center;
-    }
-
-    /* Keep driver profile as a row on mobile — name/car left, position right */
-    .driver-profile {
-        flex-direction: row;
-        align-items: center;
-        gap: 0.5rem;
-    }
-
-    .driver-position-badge {
-        font-size: 2.4rem;
-        min-width: 70px;
-    }
-
-    .driver-name {
-        font-size: 1.35rem;
-    }
-
-    .main-kpi .kpi-value {
-        font-size: 2.6rem;
-    }
-
-    .time-remain {
-        font-size: 2.7rem;
-        text-align: center;
-    }
-
-    .stint-chart-header {
-        flex-direction: column;
-    }
-
-    .stint-chart-stats {
-        width: 100%;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .stint-chart-shell,
-    .stint-chart-canvas {
-        min-height: 250px;
-        height: 250px;
-    }
-
-    .fuel-chart-shell {
-        height: 136px;
-    }
-
-    /* Pace comparison: tighter columns on small screens */
-    .driver-avg-row {
-        grid-template-columns: 5rem 1fr 4rem;
-        gap: 0.5rem;
-        font-size: 0.78rem;
-    }
-
-    /* Tire strategy stats scroll horizontally on small screens */
-    .tire-stats-row {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        padding-bottom: 0.25rem;
-    }
-
-    .tire-stat-box {
-        flex: 0 0 5.5rem;
-    }
-}
-
-/* =====================================================================
-   GAP TREND ARROWS (live timing)
-   ===================================================================== */
-.trend-up   { color: var(--accent-green); font-weight: 700; letter-spacing: -0.05em; }
-.trend-down { color: var(--accent-red);   font-weight: 700; letter-spacing: -0.05em; }
-.trend-neutral { color: var(--text-secondary); }
-
-/* =====================================================================
-   DRIVER PACE COMPARISON CARD
-   ===================================================================== */
-.driver-averages-body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 0 0.25rem 0.5rem;
+.driver-avg-scale span:last-child {
+    text-align: right;
 }
 
 .driver-avg-row {
-    display: grid;
-    grid-template-columns: 10rem 1fr 5rem;
-    align-items: center;
-    gap: 0.75rem;
-    font-size: 0.82rem;
+    min-height: 32px;
+    border-bottom: 1px solid var(--row-line);
+    font-size: var(--size-cell);
+}
+
+.driver-avg-row:last-child {
+    border-bottom: none;
+}
+
+.driver-avg-row.is-player {
+    background: var(--selected);
+    box-shadow: inset 3px 0 0 var(--accent);
+    font-weight: var(--semibold);
 }
 
 .driver-avg-name {
-    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    color: var(--text-primary);
-    font-weight: 500;
+    white-space: nowrap;
 }
 
 .driver-avg-position {
     display: inline-block;
-    min-width: 2.25rem;
-    margin-right: 0.35rem;
+    min-width: 2.5em;
     color: var(--text-secondary);
-    font-family: monospace;
-    font-size: 0.76rem;
-    font-weight: 700;
-}
-
-.driver-avg-name.is-player {
-    color: var(--accent-blue);
 }
 
 .driver-avg-track {
     display: flex;
-    align-items: stretch;
-    height: 0.65rem;
-    border-radius: 0.33rem;
-    overflow: hidden;
+    height: 8px;
 }
 
-/* Left half: faster (green) bars grow outward from center to the left */
 .driver-avg-half {
-    flex: 1;
-    height: 100%;
-    background: rgba(255,255,255,0.07);
     display: flex;
+    flex: 1;
 }
 
 .driver-avg-half.left-half {
     justify-content: flex-end;
-    border-radius: 0.33rem 0 0 0.33rem;
-}
-
-.driver-avg-half.right-half {
-    justify-content: flex-start;
-    border-radius: 0 0.33rem 0.33rem 0;
 }
 
 .driver-avg-center-line {
     width: 1px;
-    flex-shrink: 0;
-    background: rgba(255,255,255,0.28);
+    margin: -4px 0;
+    background: var(--open);
 }
 
 .driver-avg-fill {
-    height: 100%;
-    transition: width 0.4s ease;
+    background: var(--bar-other);
 }
 
-/* Faster = green, grows from center to the left */
-.driver-avg-fill.faster {
-    background: var(--accent-green);
-    opacity: 0.75;
+.is-player .driver-avg-fill {
+    background: var(--accent);
 }
 
-.driver-avg-fill.slower {
-    background: var(--accent-red);
-    opacity: 0.55;
+/* Outliers stay listed but are not part of the bar scale */
+.driver-avg-row.outlier .driver-avg-fill {
+    background: repeating-linear-gradient(135deg, var(--text-secondary) 0 4px, transparent 4px 8px);
 }
 
 .driver-avg-value {
     text-align: right;
-    color: var(--text-secondary);
-    font-size: 0.78rem;
     white-space: nowrap;
 }
 
-.driver-avg-section-header {
-    font-size: 0.72rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-secondary);
-    padding: 0.3rem 0 0.1rem;
-    border-top: 1px solid rgba(255,255,255,0.08);
-    margin-top: 0.25rem;
-}
-
-.driver-avg-section-header:first-child {
-    border-top: none;
-    margin-top: 0;
-}
-
-/* =====================================================================
-   MIXED CONDITIONS — TIRE STRATEGY CARD
-   ===================================================================== */
-.tire-strategy-body {
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-    padding: 0 0.25rem 0.5rem;
-}
-
+/* Dry or wet tires */
 .tire-badge-row {
     display: flex;
-    gap: 0.5rem;
-    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0 var(--s4);
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-secondary);
 }
 
-.tire-compound-badge {
-    padding: 0.2rem 0.65rem;
-    border-radius: 999px;
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+.tire-compound-badge.faster {
+    font-weight: var(--semibold);
+    color: var(--text-primary);
 }
 
-.tire-compound-badge.dry  { background: rgba(10,132,255,0.22); color: #4fc3f7; border: 1px solid rgba(10,132,255,0.4); }
-.tire-compound-badge.wet  { background: rgba(100,210,255,0.18); color: #81d4fa; border: 1px solid rgba(100,210,255,0.4); }
-.tire-compound-badge.faster-dry  { background: rgba(52,199,89,0.22);  color: var(--accent-green); border: 1px solid rgba(52,199,89,0.5); }
-.tire-compound-badge.faster-wet  { background: rgba(100,210,255,0.22); color: #81d4fa;             border: 1px solid rgba(100,210,255,0.5); }
+/* Dry is a ring, like a slick seen from the side; wet is a drop. The word always stands beside it. */
+.tire-mark {
+    display: inline-block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+    margin-right: 6px;
+    vertical-align: -1px;
+    border: 3px solid var(--tire-dry);
+    border-radius: 50%;
+    forced-color-adjust: none;
+}
 
-/* ---------- advantage bar ---------- */
-.tire-advantage-section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+.tire-mark.wet {
+    width: 10px;
+    height: 10px;
+    margin: 0 7px 0 1px;
+    border: none;
+    border-radius: 0 50% 50% 50%;
+    background: var(--tire-wet);
+    transform: rotate(45deg);
 }
 
 .tire-advantage-label {
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: var(--text-secondary);
+    font-size: var(--size-value);
+    font-weight: var(--semibold);
+    line-height: 28px;
 }
 
-/* Header row showing DRY | 0 | WET labels */
 .tire-advantage-bar-shell {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: 0.8rem;
+    margin-top: var(--s2);
+    font-size: var(--size-cell);
 }
 
-.tire-advantage-bar-left {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    justify-content: flex-end;
-}
-
+.tire-advantage-bar-left,
 .tire-advantage-bar-right {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    justify-content: flex-start;
+    gap: var(--s1);
+}
+
+.tire-advantage-bar-right {
+    justify-content: flex-end;
 }
 
 .tire-advantage-bar-center {
-    color: var(--text-secondary);
-    font-size: 0.72rem;
-    padding: 0 0.25rem;
+    color: var(--text-caption);
 }
 
-.tire-bar-compound {
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    color: var(--text-secondary);
-}
-
-.tire-bar-delta {
-    font-size: 0.82rem;
-    font-weight: 600;
-}
-
-/* The actual visual bar track */
 .tire-advantage-bar-track {
     position: relative;
-    height: 1.1rem;
-    border-radius: 0.55rem;
-    background: rgba(255,255,255,0.07);
+    height: 8px;
+    margin: var(--s1) 0 var(--s4);
+    background: var(--track);
+    border-radius: 4px;
     overflow: hidden;
 }
 
@@ -1428,235 +1155,761 @@ body {
     position: absolute;
     top: 0;
     height: 100%;
-    border-radius: 0.55rem;
-    transition: left 0.6s ease, width 0.6s ease, background-color 0.6s ease;
-    /* colored in JS: dry-faster = blue, wet-faster = teal */
 }
 
-/* ---------- stats row ---------- */
 .tire-stats-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-}
-
-.tire-stat-box {
-    flex: 1 1 7rem;
-    background: rgba(255,255,255,0.04);
-    border-radius: 0.5rem;
-    padding: 0.55rem 0.75rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    border: 1px solid rgba(255,255,255,0.07);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: var(--s3) var(--s4);
 }
 
 .tire-stat-label {
-    font-size: 0.68rem;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: var(--text-secondary);
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-caption);
 }
 
 .tire-stat-value {
-    font-size: 1.05rem;
-    font-weight: 600;
-    color: var(--text-primary);
+    font-size: var(--size-value);
+    font-weight: var(--semibold);
+    line-height: 28px;
 }
 
 /* ================================================================
-   BROADCAST BAR
+   NOT JOINED: the page asks for a room
    ================================================================ */
-.broadcast-bar {
+.overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    background: rgba(10, 14, 20, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 12px;
-    padding: 0.55rem 1.1rem;
-    margin-bottom: 0.8rem;
-    gap: 0.75rem;
-    flex-wrap: wrap;
+    padding: var(--s4);
+    overflow: auto;
+    background: var(--scrim);
 }
-.bb-progress-row {
-    flex: 0 0 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    padding-top: 0.4rem;
-    border-top: 1px solid rgba(255,255,255,0.07);
+
+.overlay.hidden {
+    display: none;
 }
-.bb-progress-track {
-    position: relative;
-    height: 6px;
-    background: rgba(255,255,255,0.1);
-    border-radius: 3px;
-    overflow: visible;
+
+.overlay-card {
+    width: 100%;
+    max-width: 480px;
+    margin: auto;
 }
-.bb-progress-fill {
-    position: absolute;
-    left: 0; top: 0; bottom: 0;
-    background: var(--accent-green);
-    border-radius: 3px;
-    transition: width 0.5s ease;
-}
-.bb-progress-car {
-    position: absolute;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    font-size: 0.9rem;
-    pointer-events: none;
-    z-index: 2;
-}
-.bb-progress-labels {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.3rem 0.75rem;
-    font-size: 0.65rem;
+
+.overlay-card > p:not(.setup-message) {
+    margin-bottom: var(--s4);
     color: var(--text-secondary);
-    padding: 0.35rem 0.1rem 0;
 }
-.bb-progress-labels > span {
-    flex: 1 1 7rem;
-    min-width: 0;
+
+.form-group {
+    margin-bottom: var(--s3);
 }
-.bb-progress-laps-left {
-    font-weight: 700;
-    color: var(--text-primary);
+
+.form-group label {
+    display: block;
+    margin-bottom: var(--s1);
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-caption);
+}
+
+.form-group input {
+    width: 100%;
+    height: 36px;
+    padding: 0 var(--s3);
+    background: var(--field);
+    border: 1px solid var(--field-line);
+    border-radius: var(--radius-control);
+    text-overflow: ellipsis;
+}
+
+.form-group input::placeholder {
+    color: var(--text-disabled);
+    opacity: 1;
+}
+
+.setup-message {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    min-height: 20px;
+    margin-bottom: var(--s1);
+}
+
+.primary-btn {
+    align-self: flex-start;
+    min-height: 34px;
+    margin-top: var(--s1);
+    padding: 0 var(--s4);
+    background: var(--main);
+    border: none;
+    border-radius: var(--radius-control);
+    font-weight: var(--semibold);
+    cursor: pointer;
+}
+
+.primary-btn:hover { background: var(--main-hover); }
+.primary-btn:active { background: var(--main-pressed); }
+
+/* ================================================================
+   STRATEGY
+   ================================================================ */
+.view-empty {
+    display: none;
+    padding: var(--s6) var(--s4);
+    background: var(--card);
+    border-radius: var(--radius-card);
     text-align: center;
+    color: var(--text-secondary);
 }
-.bb-progress-labels > .splash-badge {
-    flex: 0 1 auto;
-    margin-left: auto;
+
+.page-stack:not(:has(> .card[style*="flex"])) > .view-empty {
+    display: block;
 }
-.bb-progress-finish {
+
+.sheet-status,
+.timing-update-label {
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.sheet-status::before {
+    margin-right: var(--s2);
+}
+
+/* When the cars of the class have to stop: the line is now to one stint ahead */
+.pit-window-axis,
+.pit-window-row {
+    display: grid;
+    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--s4);
+    padding: 0 var(--s2);
+}
+
+.pit-window-axis {
+    padding-bottom: var(--s1);
+    border-bottom: 1px solid var(--head-line);
+    font-size: var(--size-caption);
+    line-height: 16px;
+    color: var(--text-caption);
+}
+
+.pit-window-axis > span {
+    grid-column: 2;
+    display: flex;
+    justify-content: space-between;
+}
+
+.pit-window-row {
+    --row: var(--card);
+    min-height: 32px;
+    border-bottom: 1px solid var(--row-line);
+    font-size: var(--size-cell);
+}
+
+.pit-window-row:last-child {
+    border-bottom: none;
+}
+
+.pit-window-player {
+    --row: var(--selected);
+    background: var(--selected);
+    box-shadow: inset 3px 0 0 var(--accent);
+    font-weight: var(--semibold);
+}
+
+.pit-window-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pit-window-track {
+    position: relative;
+    height: 2px;
+    background: var(--open);
+}
+
+.pit-window-marker,
+.pit-window-pit-label {
     position: absolute;
-    right: -0.1rem;
     top: 50%;
     transform: translateY(-50%);
-    font-size: 0.9rem;
-    line-height: 1;
-    pointer-events: none;
-    z-index: 3;
+    background: var(--row);
+    line-height: 20px;
+    white-space: nowrap;
 }
-.bb-left, .bb-right { display: flex; align-items: center; gap: 1rem; }
-.bb-center { display: flex; align-items: center; gap: 0.5rem; flex: 1; justify-content: center; flex-wrap: wrap; }
-.bb-badge { display: flex; flex-direction: column; align-items: center; gap: 0.07rem; }
-.bb-label { font-size: 0.6rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-secondary); }
-.bb-value { font-size: 1rem; font-weight: 700; color: var(--text-primary); letter-spacing: -0.02em; }
-.bb-value.bb-pos-leader { color: var(--accent-green); }
-.bb-separator { width: 1px; height: 28px; background: rgba(255, 255, 255, 0.1); }
-.bb-weather { flex-direction: row; align-items: center; gap: 0.35rem; }
-.bb-weather-icon { font-size: 0.82rem; }
-.bb-weather-sep { color: rgba(255, 255, 255, 0.2); }
 
-.bb-flag-badge {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 0.28rem 0.7rem;
-    border-radius: 7px;
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    animation: bb-pulse 1.3s ease-in-out infinite;
+.pit-window-marker {
+    padding: 0 6px;
+    border-left: 3px solid var(--pit);
+    color: var(--pit);
+    font-weight: var(--semibold);
 }
-.bb-flag-yellow   { background: rgba(255,204,0,0.12);  border: 1px solid rgba(255,204,0,0.5);  color: #ffcc00; }
-.bb-flag-red      { background: rgba(255,59,48,0.12);  border: 1px solid rgba(255,59,48,0.5);  color: #ff3b30; animation-duration: 0.7s; }
-.bb-flag-meatball { background: rgba(255,149,0,0.12);  border: 1px solid rgba(255,149,0,0.5);  color: #ff9500; }
-.bb-flag-black    { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.2); color: var(--text-primary); }
-.bb-flag-white    { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.3); color: rgba(255,255,255,0.92); }
-.bb-flag-checkered{ background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.28); color: var(--text-primary); animation: none; }
 
-.bb-repair-badge {
-    display: none;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.28rem 0.7rem;
-    border-radius: 7px;
-    font-size: 0.78rem;
-    font-weight: 700;
-    background: rgba(255, 59, 48, 0.12);
-    border: 1px solid rgba(255, 59, 48, 0.45);
-    color: #ff3b30;
-    animation: bb-pulse 0.85s ease-in-out infinite;
+.pit-window-marker.flip {
+    transform: translate(-100%, -50%);
+    border-left: none;
+    border-right: 3px solid var(--pit);
 }
-.bb-repair-badge.bb-repair-optional { background: rgba(255,149,0,0.1); border-color: rgba(255,149,0,0.4); color: #ff9500; }
-.bb-repair-countdown { font-family: monospace; font-size: 0.92rem; font-weight: 700; }
 
-@keyframes bb-pulse {
-    0%, 100% { opacity: 1; }
-    50%       { opacity: 0.5; }
+.pit-window-pit-label {
+    left: 0;
+    padding-right: var(--s2);
+    color: var(--text-secondary);
+}
+
+.pit-window-pit-label .mark,
+.cell-tires .mark {
+    margin-right: var(--s2);
+}
+
+.pit-normal { --pit: var(--accent); }
+.pit-soon { --pit: var(--attention); }
+.pit-urgent { --pit: var(--worse); }
+
+.pit-window-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--s4);
+}
+
+.pit-window-key {
+    height: 14px;
+    border-left: 3px solid var(--pit);
+}
+
+.stint-chart-shell {
+    height: 260px;
+    margin: var(--s4) 0 var(--s2);
 }
 
 /* ================================================================
-   BATTLE BADGE IN LIVE TIMING
+   TABLES (strategy plan, leaderboard, stints)
+   Wide: a table. When its card gets too narrow for the columns, each row becomes a block in which
+   every value has its name above it, so nothing scrolls sideways.
    ================================================================ */
-.timing-table tbody tr.row-battle {
-    background: rgba(255, 149, 0, 0.05) !important;
-    outline: 1px solid rgba(255, 149, 0, 0.18);
-    outline-offset: -1px;
+.table-shell {
+    container-type: inline-size;
 }
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: var(--size-cell);
+}
+
+.data-table th {
+    padding: 0 var(--s2) var(--s1);
+    border-bottom: 1px solid var(--head-line);
+    font-size: var(--size-caption);
+    font-weight: var(--regular);
+    line-height: 16px;
+    color: var(--text-caption);
+    white-space: nowrap;
+}
+
+.data-table td {
+    height: 36px;
+    padding: var(--s1) var(--s2);
+    border-bottom: 1px solid var(--row-line);
+}
+
+.data-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.data-table .number {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.data-table .cell-name {
+    font-weight: var(--semibold);
+}
+
+.data-table .table-empty td {
+    height: 72px;
+    text-align: center;
+    color: var(--text-secondary);
+}
+
+/* Strategy plan */
+.plan-table td {
+    padding: var(--s1) var(--s3);
+}
+
+.plan-table th {
+    padding: 0 var(--s3) var(--s1);
+}
+
+.stint-state {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s2);
+    margin-left: var(--s3);
+    vertical-align: top;
+    font-size: var(--size-caption);
+    color: var(--text-secondary);
+}
+
+.cell-stint {
+    white-space: nowrap;
+}
+
+.cell-notes {
+    color: var(--text-secondary);
+}
+
+.stint-completed td,
+.stint-completed .cell-name {
+    color: var(--text-caption);
+    font-weight: var(--regular);
+}
+
+.stint-active,
+.row-own-team {
+    background-color: var(--selected);
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.tire-set-new {
+    font-weight: var(--semibold);
+    white-space: nowrap;
+}
+
+.tire-set-new::before {
+    margin-right: var(--s2);
+}
+
+/* Leaderboard. Fixed columns: nothing moves when a value gets longer. */
+.timing-header-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--s4);
+}
+
+.class-filter-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    font-size: var(--size-cell);
+    cursor: pointer;
+}
+
+.class-filter-toggle input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--main);
+    cursor: pointer;
+}
+
+.data-old .timing-update-label {
+    font-weight: var(--semibold);
+    color: var(--text-primary);
+}
+
+.timing-table {
+    table-layout: fixed;
+}
+
+.col-pos { width: 56px; }
+.col-car { width: 52px; }
+.col-gap { width: 88px; }
+.col-int { width: 136px; }
+.col-proj { width: 84px; }
+.col-trend { width: 88px; }
+.col-lap { width: 80px; }
+.col-tires { width: 112px; }
+
+.cell-pos {
+    position: relative;
+    font-weight: var(--semibold);
+}
+
+.timing-table .cell-pos {
+    padding-left: 20px;
+}
+
+.timing-table .cell-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cell-car,
+.cell-int,
+.cell-proj,
+.cell-avg,
+.cell-best {
+    color: var(--text-secondary);
+}
+
+.cell-trend,
+.col-trend {
+    text-align: center;
+}
+
+.cell-tires,
+.col-tires {
+    white-space: nowrap;
+}
+
+/* The class of the car, in the colour that comes with the data */
+.class-bar {
+    position: absolute;
+    inset: 0 auto 0 5px;
+    width: 5px;
+}
+
+.class-group-separator td {
+    height: 28px;
+    background: var(--band);
+}
+
+.class-group-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: var(--s2);
+    border-radius: 50%;
+}
+
+.class-group-name {
+    font-size: var(--size-caption);
+    font-weight: var(--semibold);
+    color: var(--text-secondary);
+}
+
+/* Both cars of a battle have the shade and the lines, the one behind has the word. Our own row keeps its fill. */
+.row-battle {
+    background-color: var(--battle);
+    box-shadow: inset 0 1px 0 var(--battle-line), inset 0 -1px 0 var(--battle-line);
+}
+
+.row-own-team.row-battle {
+    background-color: var(--selected);
+    box-shadow: inset 3px 0 0 var(--accent), inset 0 1px 0 var(--battle-line), inset 0 -1px 0 var(--battle-line);
+}
+
 .battle-pill {
     display: inline-flex;
     align-items: center;
-    font-size: 0.72rem;
-    color: #ff9500;
-    animation: battle-pulse 0.9s ease-in-out infinite;
-    margin-left: 2px;
-    vertical-align: middle;
+    gap: var(--s1);
+    margin-left: var(--s1);
+    font-weight: var(--semibold);
+    color: var(--text-primary);
 }
-@keyframes battle-pulse {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50%       { opacity: 0.55; transform: scale(0.85); }
+
+.gap-sparkline-wrap svg {
+    display: block;
+    margin: auto;
+    overflow: visible;
 }
-.gap-sparkline-wrap { display: inline-block; line-height: 0; vertical-align: middle; }
+
+.trend-up { font-weight: var(--semibold); color: var(--better); }
+.trend-down { font-weight: var(--semibold); color: var(--worse); }
+.trend-neutral { color: var(--text-secondary); }
+
+/* Finished stints */
+.best-lap {
+    color: var(--better);
+}
+
+.heatmap-row {
+    --shade: color-mix(in srgb, var(--pace-slow) var(--pace), var(--pace-fast));
+    background: color-mix(in srgb, var(--shade) 28%, transparent);
+}
+
+.heatmap-row .best-lap {
+    color: var(--best-on-shade);
+}
+
+.heatmap-pace-bar {
+    height: 6px;
+    background: var(--shade);
+}
+
+.stint-table .cell-last-part,
+.stint-table th:last-child {
+    width: 22%;
+    padding-left: var(--s6);
+}
+
+@container (max-width: 939px) {
+    .timing-table,
+    .timing-table tbody { display: block; }
+    .timing-table thead { display: none; }
+
+    .timing-table tbody tr {
+        position: relative;
+        display: grid;
+        grid-template-areas: "pos name gap int trend proj" "car tires last avg best best";
+        grid-template-columns: 40px minmax(0, 2fr) repeat(3, minmax(0, 1fr)) 40px;
+        gap: var(--s1) var(--s2);
+        padding: var(--s2) var(--s2) var(--s2) 18px;
+        border-bottom: 1px solid var(--row-line);
+    }
+
+    .timing-table tbody tr:last-child { border-bottom: none; }
+    .timing-table tbody td { display: block; height: auto; min-width: 0; padding: 0; border: none; text-align: left; }
+
+    .timing-table .number { text-align: left; }
+    .timing-table .cell-pos { grid-area: pos; position: static; padding: 0; font-size: var(--size-heading); }
+    .timing-table .cell-name { grid-area: name; font-size: var(--size-heading); }
+    .cell-car { grid-area: car; }
+    .cell-gap { grid-area: gap; }
+    .cell-int { grid-area: int; position: relative; }
+    .cell-proj { grid-area: proj; }
+    .cell-trend { grid-area: trend; }
+    .cell-last { grid-area: last; }
+    .cell-avg { grid-area: avg; }
+    .cell-best { grid-area: best; }
+    .cell-tires { grid-area: tires; }
+
+    .cell-car::before { content: "#"; }
+    .cell-car,
+    .cell-tires { align-self: end; }
+    .gap-sparkline-wrap svg { margin: 2px 0; }
+
+    /* In the line of the name, where there is always room */
+    .battle-pill { position: absolute; top: 0; right: 0; margin: 0; font-size: var(--size-caption); line-height: 16px; }
+
+    .timing-table .class-group-separator,
+    .timing-table .table-empty { display: block; padding: 0; }
+    .timing-table .class-group-separator td { padding: var(--s1) var(--s2); }
+    .timing-table .table-empty td { padding: var(--s6) 0; text-align: center; }
+}
+
+@container (max-width: 559px) {
+    .timing-table tbody tr {
+        grid-template-areas: "pos name name tires" "car gap int trend" "proj last avg best";
+        grid-template-columns: 40px repeat(3, minmax(0, 1fr));
+    }
+
+    .timing-table .cell-tires { align-self: center; text-align: right; }
+}
+
+@container (max-width: 299px) {
+    .battle-pill::before { display: none; }
+    .tire-set-new::before { margin-right: 2px; }
+    .timing-table .tire-mark { margin-right: var(--s1); }
+    .timing-table tbody tr { grid-template-columns: 36px repeat(3, minmax(0, 1fr)); column-gap: var(--s1); }
+}
+
+@container (max-width: 719px) {
+    .plan-table,
+    .plan-table tbody { display: block; }
+    .plan-table thead { display: none; }
+
+    .plan-table tbody tr {
+        display: grid;
+        grid-template-columns: 1.2fr repeat(3, minmax(0, 1fr));
+        gap: var(--s1) var(--s2);
+        padding: var(--s3);
+        border-bottom: 1px solid var(--row-line);
+    }
+
+    .plan-table tbody tr:last-child { border-bottom: none; }
+    .plan-table tbody td { display: block; height: auto; min-width: 0; padding: 0; border: none; text-align: left; }
+    .plan-table .number { text-align: left; }
+    .plan-table .cell-stint,
+    .plan-table .cell-name { grid-column: span 2; }
+    .plan-table .cell-notes { grid-column: 1 / -1; }
+    .plan-table .cell-notes:empty { display: none; }
+    .plan-table .table-empty { display: block; }
+    .plan-table .table-empty td { text-align: center; }
+}
+
+@container (max-width: 559px) {
+    .stint-table,
+    .stint-table tbody { display: block; }
+    .stint-table thead { display: none; }
+
+    .stint-table tbody tr {
+        display: grid;
+        grid-template-columns: 40px repeat(3, minmax(0, 1fr));
+        gap: var(--s1) var(--s2);
+        padding: var(--s2);
+        border-bottom: 1px solid var(--row-line);
+    }
+
+    .stint-table tbody tr:last-child { border-bottom: none; }
+    .stint-table tbody td { display: block; width: auto; height: auto; min-width: 0; padding: 0; border: none; text-align: left; }
+    .stint-table .number { text-align: left; }
+    .stint-table .cell-name { grid-column: span 3; }
+    .stint-table .cell-last-part { width: auto; padding: 0; }
+    .heatmap-pace-bar { margin-top: 7px; }
+}
+
+@container (max-width: 299px) {
+    .stint-table tbody tr { grid-template-columns: 32px repeat(3, minmax(0, 1fr)); column-gap: var(--s1); }
+}
+
+/* The name of a value, once the header row is gone */
+@container (max-width: 559px) { .stint-table td[data-label]::before { content: attr(data-label); } }
+@container (max-width: 719px) { .plan-table td[data-label]:not(.cell-notes)::before { content: attr(data-label); } }
+@container (max-width: 939px) { .timing-table td[data-label]::before { content: attr(data-label); } }
+
+.data-table td::before {
+    display: block;
+    font-size: var(--size-caption);
+    font-weight: var(--regular);
+    line-height: 16px;
+    color: var(--text-caption);
+}
+
+.data-table .cell-car::before {
+    display: inline;
+    font-size: inherit;
+}
+
+.heatmap-row td::before {
+    color: var(--text-secondary);
+}
 
 /* ================================================================
-   PIT WINDOW MAP
+   WINDOW SIZES
    ================================================================ */
-.pit-window-body   { width: 100%; padding: 0.25rem 0; }
-.pit-window-timeline { width: 100%; }
-.pit-window-axis   { display: flex; justify-content: space-between; padding: 0 0.25rem 0.5rem 115px; font-size: 0.68rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.07em; font-weight: 600; }
-.pit-window-row    { display: flex; align-items: center; height: 30px; margin-bottom: 5px; }
-.pit-window-player .pit-window-name { color: #cfe7ff; font-weight: 700; }
-.pit-window-name   { width: 115px; min-width: 115px; font-size: 0.77rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 0.6rem; }
-.pit-window-track  { flex: 1; position: relative; height: 4px; background: rgba(255,255,255,0.07); border-radius: 2px; }
-.pit-window-marker { position: absolute; display: flex; flex-direction: column; align-items: center; transform: translateX(-50%); pointer-events: none; top: 0; }
-.pit-window-marker-line  { width: 2px; height: 15px; margin-top: -15px; border-radius: 1px; }
-.pit-window-marker-label { font-size: 0.65rem; font-weight: 700; white-space: nowrap; margin-top: 6px; font-family: monospace; }
-.pit-normal  .pit-window-marker-line  { background: var(--accent-blue); }
-.pit-normal  .pit-window-marker-label { color: var(--accent-blue); }
-.pit-soon    .pit-window-marker-line  { background: #ff9500; animation: bb-pulse 1.2s ease-in-out infinite; }
-.pit-soon    .pit-window-marker-label { color: #ff9500;     animation: bb-pulse 1.2s ease-in-out infinite; }
-.pit-urgent  .pit-window-marker-line  { background: var(--accent-red); animation: bb-pulse 0.7s ease-in-out infinite; }
-.pit-urgent  .pit-window-marker-label { color: var(--accent-red);      animation: bb-pulse 0.7s ease-in-out infinite; }
-.pit-window-pit-label { position: absolute; left: 2px; top: -11px; font-size: 0.64rem; font-weight: 700; color: var(--text-secondary); background: rgba(255,255,255,0.06); padding: 0.1rem 0.35rem; border-radius: 4px; white-space: nowrap; }
 
-/* ================================================================
-   STOPS REMAINING
-   ================================================================ */
-.stops-remaining-body { width: 100%; }
-.stops-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 1rem; padding: 0.5rem 0; }
-.stops-stat { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.25rem; }
-.stops-stat-value { font-size: 1.05rem; font-weight: 700; color: var(--text-primary); font-family: monospace; }
-.stops-stat-value.big-stat { font-size: 2.4rem; color: var(--accent-blue); line-height: 1; font-family: var(--font-family); }
-.stops-stat-label { font-size: 0.7rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.07em; font-weight: 600; }
+/* Icons only: by the burger button, and always below 900 px */
+.sidebar-collapsed .app-container { grid-template-columns: 56px minmax(0, 1fr); }
+.sidebar-collapsed .logo { display: none; }
+.sidebar-collapsed .tab-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-/* ================================================================
-   STINT PACE HEATMAP
-   ================================================================ */
-.stint-heatmap-body { width: 100%; overflow-x: auto; }
-.heatmap-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-.heatmap-table th { padding: 0.45rem 0.75rem; text-align: left; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-secondary); border-bottom: 1px solid rgba(255,255,255,0.08); }
-.heatmap-table td { padding: 0.45rem 0.75rem; border-bottom: 1px solid rgba(255,255,255,0.04); }
-.heatmap-bar-cell { width: 110px; min-width: 70px; }
-.heatmap-pace-bar { height: 5px; border-radius: 3px; transition: width 0.4s ease; }
+@media (max-width: 1100px) {
+    .overview-grid { grid-template-columns: minmax(0, 1fr); }
+    .fuel-chart-shell { flex: none; height: 200px; }
+}
 
-/* ================================================================
-   DRIVER ROTATION LOG
-   ================================================================ */
-.rotation-log-body { width: 100%; overflow-x: auto; }
+@media (max-width: 899px) {
+    .app-container { grid-template-columns: 56px minmax(0, 1fr); }
+    .sidebar-head { display: none; }
+    .tab-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+/* Phone: the pages stand in a bar at the bottom, in reach of the thumb */
+@media (max-width: 599px) {
+    :root { --page-margin: var(--s3); }
+
+    .app-container,
+    .sidebar-collapsed .app-container { display: block; }
+
+    .page { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+
+    .sidebar {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 10;
+        height: auto;
+        padding: 0 0 env(safe-area-inset-bottom);
+        border-top: 1px solid var(--band-line);
+    }
+
+    .tab-navigation { flex-direction: row; gap: 0; }
+
+    .tab-btn {
+        flex: 1;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        height: 56px;
+        padding: 0;
+        border-radius: 0;
+        font-size: var(--size-caption);
+        line-height: 16px;
+    }
+
+    .tab-btn.active { box-shadow: inset 0 3px 0 var(--accent); }
+
+    .tab-btn span,
+    .sidebar-collapsed .tab-btn span { position: static; width: auto; height: auto; clip-path: none; }
+
+    .top-nav { flex-wrap: wrap; gap: var(--s2) var(--s4); }
+    .top-nav h1 { font-size: var(--size-value); }
+    .connection-status { flex: 1; min-width: 0; max-width: none; }
+    .driver-plugin-warning { order: 3; }
+
+    /* Two rows of parts; the free place of the second one is kept for flag and repair */
+    .bb-left { flex: 0 0 100%; border-bottom: 1px solid var(--band-line); }
+    .bb-left .bb-badge { flex: 1 1 auto; }
+    .bb-left .bb-badge:last-child { border-right: none; }
+    .bb-right { order: 1; }
+    .bb-right .bb-badge { padding: 0 var(--s4); border-left: none; border-right: 1px solid var(--band-line); }
+    .bb-center { order: 2; }
+    .bb-progress-row { order: 3; }
+
+    .bb-progress-labels { grid-template: "lap left" 20px "stop total" 20px / 1fr auto; }
+    .bb-progress-laps-left { justify-self: end; }
+    .splash-badge { justify-self: start; }
+    .bb-flag-badge,
+    .bb-repair-badge { padding: 0 var(--s2); font-size: var(--size-cell); line-height: 16px; white-space: normal; text-align: center; }
+    .bb-repair-countdown { font-size: var(--size-body); }
+    .bb-repair-word { display: none; }
+
+    .figures,
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tiles { gap: var(--s3); }
+    .tile { padding: var(--s3); }
+    .fuel-chart-shell { height: 160px; min-height: 0; }
+
+    .driver-avg-scale,
+    .driver-avg-row { grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) 3.75rem; gap: var(--s2); }
+
+    .card-header { flex-wrap: wrap; }
+    .tire-badge-row { justify-content: flex-start; }
+    .stint-chart-shell { height: 200px; }
+
+    .pit-window-axis,
+    .pit-window-row { grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr); column-gap: var(--s2); }
+}
+
+@media (max-width: 359px) {
+    .bb-left .bb-badge,
+    .bb-right .bb-badge { padding: 0 var(--s2); }
+    .driver-avg-scale,
+    .driver-avg-row { grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr) 3.5rem; }
+}
+
+/* A finger needs more room than a mouse */
+@media (pointer: coarse) {
+    .form-group input,
+    .primary-btn,
+    .class-filter-toggle { height: 44px; }
+    .form-group input { font-size: 1rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+}
+
+/* Contrast theme of the system: surfaces lose their fill, so they get an outline */
+@media (forced-colors: active) {
+    .card,
+    .broadcast-bar,
+    .progress-bar-container,
+    .bb-progress-track { border: 1px solid CanvasText; }
+    .tab-btn.active,
+    .driver-avg-row.is-player,
+    .pit-window-player,
+    .stint-active .cell-stint,
+    .row-own-team .cell-pos { border-left: 3px solid Highlight; }
+    .progress-bar,
+    .bb-progress-fill,
+    .bb-progress-car,
+    .pit-marker,
+    .driver-avg-fill,
+    .driver-avg-center-line,
+    .pit-window-marker,
+    .class-bar,
+    .class-group-dot,
+    .heatmap-pace-bar,
+    .bb-flag-badge { forced-color-adjust: none; }
+}
