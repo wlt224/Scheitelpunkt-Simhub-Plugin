@@ -551,6 +551,8 @@ function isInPit(row) {
  */
 function resolveCompletedLaps(timing, playerStint, ownRow) {
     const reported = toFiniteNumber(timing?.completedLaps);
+    // After the flag, 0 is what is left of a car that is no longer on track, not its lap count.
+    if (reported === 0 && (parseInt(timing?.sessionFlagsBits || 0) & IRFLAG_CHECKERED)) return null;
     if (reported !== null && reported >= 0) return reported;
 
     const stintStart = toFiniteNumber(playerStint?.stintStartLap);
@@ -568,7 +570,12 @@ function resolveCompletedLaps(timing, playerStint, ownRow) {
 function raceTimeLeftSeconds(timing) {
     const timeLeft = parseDurationSeconds(timing?.sessionTime);
     const flags = parseInt(timing?.sessionFlagsBits || 0);
-    if (!(flags & (IRFLAG_WHITE | IRFLAG_CHECKERED))) return timeLeft;
+    if (!(flags & (IRFLAG_WHITE | IRFLAG_CHECKERED))) {
+        // Before the green flag iRacing counts down to the start, which is not the race time.
+        const total = parseDurationSeconds(timing?.sessionTimeTotal);
+        const beforeStart = toFiniteNumber(timing?.completedLaps) === 0 && total >= 600 && timeLeft < 60;
+        return beforeStart ? null : timeLeft;
+    }
     if (flags & IRFLAG_CHECKERED) return 0;
 
     // White alone also covers the last lap before zero, so remember that zero was reached.
@@ -849,13 +856,11 @@ function updateDashboard(payload) {
 
     if (payload.timing && payload.timing.sessionTime !== undefined && payload.timing.sessionTime !== null) {
         const timeLeft = raceTimeLeftSeconds(payload.timing);
-        uiSessionTime.textContent = formatSessionTime(timeLeft ?? payload.timing.sessionTime);
+        uiSessionTime.textContent = formatSessionTime(timeLeft);
 
         if (payload.timing.sessionTimeTotal !== undefined) {
             const tTotal = parseDurationSeconds(payload.timing.sessionTimeTotal) || 0;
-            const tLeft = timeLeft || 0;
-            const timeElapsed = Math.max(0, tTotal - tLeft);
-            uiSessionElapsed.textContent = formatSessionTime(timeElapsed);
+            uiSessionElapsed.textContent = formatSessionTime(timeLeft === null ? null : Math.max(0, tTotal - timeLeft));
             uiSessionTotal.textContent = formatSessionTime(tTotal);
         } else {
             uiSessionElapsed.textContent = "--:--:--";
@@ -1709,7 +1714,22 @@ function getLeaderboardRows(leaderboardPayload) {
         return [];
     }
 
-    return Array.isArray(leaderboard) ? leaderboard : Object.values(leaderboard);
+    const rows = Array.isArray(leaderboard) ? leaderboard : Object.values(leaderboard);
+    return rows.map(row => withoutUnknownGaps(row, rows));
+}
+
+/**
+ * When the cars around it have left, the plugin sends 0.0 as gap and interval. Without the leader of
+ * the class there is no gap to it, and without the car ahead there is no interval.
+ */
+function withoutUnknownGaps(row, rows) {
+    const position = Number(row?.p);
+    if (!(position > 1)) return row;
+    const has = p => rows.some(other => other?.cl === row.cl && Number(other?.p) === p);
+    const isZero = value => Number.parseFloat(String(value ?? "").replace(",", ".")) === 0;
+    const gap = !has(1) && isZero(row.g) ? "" : row.g;
+    const interval = !has(position - 1) && isZero(row.i) ? "" : row.i;
+    return gap === row.g && interval === row.i ? row : { ...row, g: gap, i: interval };
 }
 
 function escapeHtml(value) {
@@ -2013,7 +2033,10 @@ function getGapTrend(driverKey) {
  * Returns a Map<driverKey, rank> for the given rows array.
  */
 function computePaceRankings(rows) {
+    // A rank needs the field: a class whose leader has left is no longer complete.
+    const hasLeader = s => !(Number(s.p) > 1) || rows.some(r => r.cl === s.cl && Number(r.p) === 1);
     const withPace = rows
+        .filter(hasLeader)
         .map(s => ({ key: s.n || s.c || String(s.p), secs: parseLapToSeconds(s.a5) }))
         .filter(d => d.secs && d.secs > 0);
     withPace.sort((a, b) => a.secs - b.secs);
