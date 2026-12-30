@@ -699,6 +699,49 @@ function resolveNextStop(fuel, timing) {
     return { fuelLaps, lapsLeft, emptyAt, stops, pitLap, lapsToPit: pitLap - Math.floor(position), stopLaps };
 }
 
+/** Laps behind the leader of the class, or null when unknown. The plugin sends "12.3" (seconds) or, from a full lap on, "1.4L". */
+function gapToClassLeaderLaps(row) {
+    const text = String(row?.g ?? "").trim().replace(",", ".");
+    if (text === "-") return 0;
+    if (text.endsWith("L")) return toFiniteNumber(text.slice(0, -1));
+    const seconds = parseGapSeconds(text);
+    if (seconds === null || seconds === 0) return seconds;
+    const lap = [row.a5, row.l, row.b].map(parseLapToSeconds).find(value => value > 0);
+    return lap ? Math.min(seconds / lap, 0.99) : null;
+}
+
+/**
+ * How often another car still crosses the line until its finish, or null when the race length is unknown.
+ * The flag ends the race for all cars: one that is n full laps behind the leader finishes n laps fewer.
+ * Without both gaps it has as many laps left as our car.
+ */
+function lapsToFinishOfOther(row, ownRow, fuel, timing) {
+    const position = carPositionLaps(fuel, timing);
+    if (position === null) {
+        const lapsRemaining = toFiniteNumber(timing?.lapsRemaining);
+        return lapsRemaining !== null && lapsRemaining >= 0 ? Math.ceil(lapsRemaining) : null;
+    }
+    const finishLap = resolveFinishLap(timing, position);
+    if (finishLap === null) return null;
+    if (position >= finishLap) return 0;
+    const sameClass = ownRow?.cl && row.cl === ownRow.cl;
+    const ownGap = sameClass ? gapToClassLeaderLaps(ownRow) : null;
+    const gap = sameClass ? gapToClassLeaderLaps(row) : null;
+    if (ownGap === null || gap === null) return finishLap - Math.floor(position);
+    const finishOfOther = finishLap + Math.floor(ownGap) - Math.floor(gap);
+    return Math.max(0, finishOfOther - Math.floor(position + ownGap - gap));
+}
+
+/** The next stop of another car by the rule for our own: a full tank at its last stop and our fuel per lap. */
+function resolveOtherStop(row, ownRow, fuel, timing) {
+    const perLap = toPositiveNumber(fuel?.fuelPerLap);
+    const tank = usableTankLiters(fuel);
+    const liters = Math.max(0, tank - (parseInt(row.st) || 0) * perLap);
+    // Counted from its last crossing of the line, like its stint laps.
+    return resolveNextStop({ fuelPerLap: perLap, maxLiters: tank, currentLiters: liters, completedLaps: 0, trackPositionPercent: 0 },
+        { completedLaps: 0, lapsRemaining: lapsToFinishOfOther(row, ownRow, fuel, timing) });
+}
+
 function formatPitLap(stop) {
     return stop.stops === 0 ? "No stop" : stop.pitLap !== null ? `L${stop.pitLap}` : "--";
 }
@@ -2497,8 +2540,9 @@ function renderPitWindowMap(rows, fuel, timing) {
         const isPlayer  = s.me === true || s.me === 1;
         // 0 laps with a tire stint is a car that has just stopped; without one nothing is known about its stop.
         const unknown   = !isPlayer && stintLaps <= 0 && !(Number(s.ts) > 0);
-        // Our car: the same stop as "Next pit lap". The others: a full tank at the last stop and our fuel per lap.
-        const lapsUntil = isPlayer ? nextStop.lapsToPit : Math.max(0, stintLen - stintLaps);
+        // Our car: the same stop as "Next pit lap". The others: the same rule with an estimated fuel level.
+        const stop      = isPlayer ? nextStop : resolveOtherStop(s, playerRow, fuel, timing);
+        const lapsUntil = stop.lapsToPit;
         const pct       = Math.min(97, (lapsUntil / horizon) * 100);
         const inPit     = isInPit(s);
         const urgency   = lapsUntil < 3 ? "pit-urgent" : lapsUntil < 8 ? "pit-soon" : "pit-normal";
@@ -2509,8 +2553,8 @@ function renderPitWindowMap(rows, fuel, timing) {
             `<div class="pit-window-track">${inPit
                 ? `<div class="pit-window-pit-label"><span class="mark mark-pit"></span>In pit</div>`
                 : unknown ? `<div class="pit-window-pit-label">Not available</div>`
-                : lapsUntil === null ? `<div class="pit-window-pit-label">${formatPitLap(nextStop)}</div>`
-                : `<div class="pit-window-marker ${urgency}${flip}" style="left:${pct.toFixed(1)}%">+${Math.round(lapsUntil)}</div>`
+                : lapsUntil === null ? `<div class="pit-window-pit-label">${formatPitLap(stop)}</div>`
+                : `<div class="pit-window-marker ${urgency}${flip}" style="left:${pct.toFixed(1)}%">+${lapsUntil}</div>`
             }</div></div>`;
     });
     body.innerHTML = html;
